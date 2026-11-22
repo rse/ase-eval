@@ -24,7 +24,7 @@ export type OracleResult = {
     metrics?: Record<string, unknown>
 }
 
-/*  whether a skill reported an error in its output lines, as the skills report
+/*  whether a skill reported an error in its main-thread text blocks, as the skills report
     their errors as "▶ ERROR: ..." while the agent tool still exits successfully
     (see "skillErrored" of "tool/src/ase-agent-runtime-tool.ts")  */
 export const skillErrored = (output: string[], ownSkills: string[] = []): boolean => {
@@ -170,7 +170,7 @@ export const oraclesRun = async (oracles: OracleSpec[], caze: TestCase, sandbox:
         value === undefined ? [] : (Array.isArray(value) ? value : [ value ])
     for (const oracle of oracles) {
         if ("notErrored" in oracle) {
-            const errored = result.errored || skillErrored(result.output, caze.stages.map((stage) => stage.skill))
+            const errored = result.errored || skillErrored(result.mainBlocks, caze.stages.map((stage) => stage.skill))
             results.push({
                 kind: "notErrored", pass: !errored,
                 detail: errored ? (result.failure !== "" ? result.failure : "skill reported \"▶ ERROR:\"") : "no error"

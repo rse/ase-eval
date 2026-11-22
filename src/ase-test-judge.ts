@@ -13,6 +13,22 @@ import { llmTextFrom }        from "./ase-test-llm.js"
 /*  the maximum number of characters of a judged text  */
 const TEXT_MAX = 40000
 
+/*  fit texts into <max> characters by an equal share per text, keeping the head
+    (2/3) and tail (1/3) of an oversized one, so a judge sees every stage and every
+    ending of a long output (e.g. the final result of the last stage)  */
+export const fitText = (parts: string[], max: number, labels?: string[]): string => {
+    const share = Math.floor(max / Math.max(1, parts.length))
+    return parts.map((text, i) => {
+        let fitted = text
+        if (text.length > share) {
+            const head = Math.floor(share * 2 / 3)
+            const tail = share - head
+            fitted = `${text.slice(0, head)}\n\n[… ${text.length - share} chars elided …]\n\n${text.slice(text.length - tail)}`
+        }
+        return labels !== undefined ? `## ${labels[i]}\n\n${fitted}` : fitted
+    }).join("\n\n")
+}
+
 /*  the first balanced JSON object of a judge response carrying a valid score, as a
     judge may wrap its answer into prose or a code fence, or mention braces in it  */
 export const judgeParse = (text: string): { score: number, reason: string } | null => {
@@ -117,7 +133,10 @@ export const judgeRubric = async (sandbox: Sandbox, result: SessionResult,
     spec: { file: string, threshold: number, votes: number, evidence: "none" | "diffstat" }, diff = ""):
 Promise<{ kind: string, pass: boolean, detail: string, scores?: number[], log?: string }> => {
     const rubric = fs.readFileSync(spec.file, "utf8")
-    const output = result.output.join("\n").slice(0, TEXT_MAX)
+    const output = result.stageOutputs !== undefined && result.stageOutputs.length > 1 ?
+        fitText(result.stageOutputs.map((lines) => lines.join("\n")), TEXT_MAX,
+            result.stageOutputs.map((_, i) => `Stage ${i + 1}`)) :
+        fitText([ result.output.join("\n") ], TEXT_MAX)
     const system =
         "You are a strict, impartial evaluator of the output of an AI coding assistant skill.\n" +
         "Score how well the output satisfies the rubric, from 0.0 (not at all) to 1.0 (fully).\n" +
@@ -148,7 +167,7 @@ Promise<{ kind: string, pass: boolean, detail: string, scores?: number[], log?: 
         "Respond with a single JSON object of the form { \"score\": <number>, \"reason\": \"<one sentence>\" } " +
         "only, without using any tools."
     const prompt =
-        `# EXPECTED\n\n${expectedText.slice(0, TEXT_MAX)}\n\n` +
-        `# ACTUAL\n\n${actualText.slice(0, TEXT_MAX)}`
+        `# EXPECTED\n\n${fitText([ expectedText ], TEXT_MAX)}\n\n` +
+        `# ACTUAL\n\n${fitText([ actualText ], TEXT_MAX)}`
     return judgeVotes(sandbox, system, prompt, spec.threshold, spec.votes, "similar")
 }

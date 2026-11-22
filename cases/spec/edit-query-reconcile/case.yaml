@@ -32,8 +32,8 @@ oracles:
       command: "ase spec lint > /tmp/ase-spec-lint.$$ 2>&1; s=$?; ! grep -q '\\[ERROR\\]' /tmp/ase-spec-lint.$$ && test $s -eq 0"
       timeoutSec: 120
   - check:
-      label: "the new recurring-booking requirement is a COULD with the 8-week bound"
-      command: "f=docs/specbook/06-REQS-FR-Functional-Requirements.md; awk '/^##  REQUIREMENT:/{p=tolower($0) ~ /recurr|weekly|series/} p' $f > /tmp/ase-req.$$; grep -q 'COULD' /tmp/ase-req.$$ && grep -qiE '8|eight' /tmp/ase-req.$$"
+      label: "the new recurring-booking requirement is a COULD with the 8-week bound (in the requirement or in a linked domain rule)"
+      command: "f=docs/specbook/06-REQS-FR-Functional-Requirements.md; awk '/^##  REQUIREMENT:/{p=tolower($0) ~ /recurr|weekly|series/} p' $f > /tmp/ase-req.$$; awk '/^##  /{if (b ~ /recurr|weekly|series/) print b; b=\"\"; r=($0 ~ /^##  RULE:/)} r{b=b \"\\n\" tolower($0)} END{if (b ~ /recurr|weekly|series/) print b}' docs/specbook/*Domain-Rules*.md > /tmp/ase-rule.$$; grep -q 'COULD' /tmp/ase-req.$$ && grep -qiE '8|eight' /tmp/ase-req.$$ /tmp/ase-rule.$$"
   - check:
       label: "the README now states the specified rules (15 minutes, 4 hours, 30 days, no-show release, SSO)"
       command: "grep -qiE '15.?min' README.md && grep -qiE '4 hours|four hours' README.md && grep -qiE '30 days' README.md && grep -qiE '10 min' README.md && grep -qiE 'SSO|single sign-on|OIDC' README.md"

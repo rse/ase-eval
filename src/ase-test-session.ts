@@ -63,11 +63,14 @@ export type SessionRecord = {
     missing, "costBasis" tells how "costUsd" was priced, "agentTurns"/"toolCalls"
     the used agentic turns resp. tool calls against their caps "agentTurnsMax"/
     "toolCallsMax" (without a result message, "agentTurns" is the lower bound of
-    the main-thread assistant messages with tool calls), and "subSilentSec" the silence of a still open sub-agent at
-    the end of the session)  */
+    the main-thread assistant messages with tool calls), "subSilentSec" the silence of a still open sub-agent at
+    the end of the session, "mainBlocks" the whole text blocks of the main thread only,
+    and "stageOutputs" the "output" per stage of a staged case)  */
 export type SessionResult = {
     messages:     Record<string, any>[]
     output:       string[]
+    mainBlocks:   string[]
+    stageOutputs?: string[][]
     lastText:     string
     dialog:       DialogEntry[]
     sessionId:    string
@@ -155,7 +158,7 @@ export const skillPrompt = (skill: string, args: string): string => {
 export const runSession = async (stage: Stage, sandbox: Sandbox,
     simulator: Simulator | null, record: SessionRecord): Promise<SessionResult> => {
     const result: SessionResult = {
-        messages: [], output: [], lastText: "", dialog: [], sessionId: "", model: "",
+        messages: [], output: [], mainBlocks: [], lastText: "", dialog: [], sessionId: "", model: "",
         costUsd: 0, costAccurate: true, turns: 0, errored: false, crashed: false, timedOut: false, stalled: false, failure: "",
         stopReason: "", apiStatus: null, mcpFailed: false, simFailed: false, budgetHit: false, apiFlaky: "",
         apiRetries: 0, apiRetryText: "", lastApiRetryAt: 0, stallAt: "", abortAt: "", sdkHung: false,
@@ -669,6 +672,11 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
                         if (flaky !== null && result.apiFlaky === "")
                             result.apiFlaky = flaky[0]
                         result.output.push(...block.text.split("\n"))
+
+                        /*  the error detection needs whole blocks of the main thread only, as
+                            a sub-agent's hand-back "ERROR: ..." is no error of the skill  */
+                        if (!(msg as { parent_tool_use_id?: string | null }).parent_tool_use_id)
+                            result.mainBlocks.push(block.text)
                         result.lastText = block.text
                         result.dialog.push({ role: "assistant", text: block.text })
                     }

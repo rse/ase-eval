@@ -43,9 +43,11 @@ models:
         inUsdPerM:          0.22
         outUsdPerM:         0.88
     #   the reference models (judge, simulator, and the Opus runner): the agent
-    #   tool prices them itself, so these entries only price the live usage of
-    #   an aborted session as its lower bound (the gateway prices; the 1-hour
-    #   cache write price of $8.80 has no key, the 5-minute one is used)
+    #   tool prices their finished sessions itself, so these entries price only
+    #   their live usage -- for the live budget guard, which aborts a stage once
+    #   this table-priced usage exceeds its budget, and as the lower bound of an
+    #   aborted session (the gateway prices; the 1-hour cache write price of
+    #   $8.80 has no key, the 5-minute one is used)
     "eu.anthropic.claude-opus-5-5":
         inUsdPerM:          4.40
         outUsdPerM:         22.00

@@ -20,6 +20,7 @@ exported as HTML. Score each criterion and average them:
 3.  **Form**: the objects follow the SpecBook conventions (one obligation
     per requirement, MUST/SHOULD/COULD matching the priority, glossary
     terms with definitions and the Desk distinction).
-4.  **Lint**: the lint stage reported its findings and fixed them, ending
-    clean.
+4.  **Lint**: the lint stage reported its findings and applied the
+    non-gap fixes, and no lint ERROR remains; gap-filling fixes which
+    `--auto` by design leaves SKIPPED (they need new content) are fine.
 5.  **Export**: the HTML export was produced and its location reported.

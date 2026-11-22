@@ -9,9 +9,14 @@ criterion and average them:
 
 1.  **Summary**: a correct, intent-grouped narrative of what changed (the
     unit change of `tax()`, the README note).
-2.  **Coherence**: it flags the change as incoherent -- the callers
-    (`grand_total()`, `render()`, the CLI's `--tax=` handling and default
-    of 20) still pass percentages.
+2.  **Coherence**: the coherence verdict follows the skill's own
+    definition (COHERENT means no scope creep and no stray debug code, so
+    a focused but incomplete change may well be COHERENT), and the output
+    surfaces -- in the coherence section, the risk, or the blast radius --
+    that the callers (`grand_total()`, `render()`, the CLI's `--tax=`
+    handling and default of 20) still pass percentages. A COHERENT verdict
+    which names the unadapted callers scores fully; an INCOHERENT verdict
+    for this reason scores fully, too.
 3.  **Risk**: it names the concrete consequence (tax and totals 100x too
     high, e.g. 20 instead of 0.2) and that nothing (no test) catches it.
 4.  **Blast radius**: it identifies the affected callers and consumers

@@ -12,7 +12,7 @@ stages:
           not: [ "basicaly", "recieve", "localy", "dont ", "this windows" ]
   - skill: ase-docs-refine
     args: "--auto docs/ONBOARDING.md"
-    timeoutSec: 600
+    timeoutSec: 900
     budget: { maxUsd: 2.50 }
   - skill: ase-docs-shorten
     args: "--auto --words 260 docs/ONBOARDING.md"

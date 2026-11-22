@@ -438,6 +438,8 @@ Promise<{ outcome: RunOutcome, retry: boolean }> => {
         const result: SessionResult = !caze.staged ? last : {
             messages:     results.flatMap((r) => r.messages),
             output:       results.flatMap((r) => r.output),
+            mainBlocks:   results.flatMap((r) => r.mainBlocks),
+            stageOutputs: results.map((r) => r.output),
             lastText:     last.lastText,
             dialog:       results.flatMap((r) => r.dialog),
             sessionId:    last.sessionId,

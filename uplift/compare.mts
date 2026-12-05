@@ -27,8 +27,15 @@ if (base === undefined) {
 /*  the hidden test groups reported per benchmark, by the "test_<group>_" prefix of the test names  */
 const GROUPS: Record<string, string[]> = {
     implement: [ "dom", "ifc", "arc", "imp", "reg", "con" ],
-    lint:      [ "defect", "decoy", "reg" ]
+    lint:      [ "defect", "decoy", "reg" ],
+    elicit:    [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err" ],
+    handoff:   [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err" ],
+    resume:    [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err", "struct" ]
 }
+
+/*  the cases which additionally serve as an arm of another benchmark
+    ("elicit/ase" implements in a fresh session, so it is the ASE arm of "handoff")  */
+const SHARED: Record<string, string> = { "elicit/ase": "handoff" }
 
 /*  load all summary.json files below the base (a missing base yields no rows)  */
 const summaries = (dir: string): Case[] => {
@@ -88,13 +95,71 @@ const groupScores = (run: Run, groups: string[]): string => {
     return groups.map((group) => `${group} ${score.get(group)![0]}/${score.get(group)![1]}`).join(", ")
 }
 
+/*  the user effort of one run: the replies of the (simulated) user, i.e. its
+    free-text turns after the first prompt of each session, its answers to
+    "AskUserQuestion", and its plan review feedback, with their words, counted
+    over the transcripts of all sessions of the run  */
+const userEffort = (run: Run): string => {
+    if (run.artifacts === undefined || !fs.existsSync(run.artifacts))
+        return "-"
+    let turns = 0
+    let words = 0
+    const count = (text: string) => {
+        turns += 1
+        words += text.split(/\s+/).filter((word) => word !== "").length
+    }
+    for (const file of fs.readdirSync(run.artifacts).filter((name) => /^(?:stage-\d+-)?transcript\.jsonl$/.test(name))) {
+        const tools = new Map<string, string>()
+        let   first = true
+        for (const line of fs.readFileSync(path.join(run.artifacts, file), "utf8").split("\n")) {
+            if (line.trim() === "")
+                continue
+            const event = JSON.parse(line) as { type?: string, parent_tool_use_id?: string | null,
+                message?: { content?: string | { type: string, id?: string, name?: string, tool_use_id?: string, content?: unknown }[] } }
+            if (event.parent_tool_use_id !== null && event.parent_tool_use_id !== undefined)
+                continue
+            const content = event.message?.content
+            if (event.type === "assistant" && Array.isArray(content)) {
+                for (const block of content)
+                    if (block.type === "tool_use")
+                        tools.set(block.id!, block.name!)
+            }
+            else if (event.type === "user") {
+                if (typeof content === "string") {
+                    if (!first)
+                        count(content)
+                    first = false
+                }
+                else if (Array.isArray(content)) {
+                    for (const block of content) {
+                        const text = typeof block.content === "string" ? block.content :
+                            (Array.isArray(block.content) ? (block.content as { text?: string }[]).map((part) => part.text ?? "").join(" ") : "")
+                        if (block.type === "text" && first)
+                            first = false
+                        else if (block.type === "text")
+                            count(String((block as { text?: string }).text ?? ""))
+                        else if (block.type === "tool_result" && tools.get(block.tool_use_id!) === "AskUserQuestion")
+                            count(text.replace(/^[^]*?have answered your questions?:/, ""))
+                        else if (block.type === "tool_result" && tools.get(block.tool_use_id!) === "ExitPlanMode" &&
+                            text.includes("The user did not approve the plan:"))
+                            count(text.replace(/^[^]*?The user did not approve the plan:/, ""))
+                    }
+                }
+            }
+        }
+    }
+    return `${turns}/${words}`
+}
+
 /*  group the cases into benchmarks  */
 const benchmarks = new Map<string, { arm: string, caze: Case }[]>()
 for (const caze of summaries(base)) {
     const { benchmark, arm } = benchmarkOf(caze.name)
-    if (!benchmarks.has(benchmark))
-        benchmarks.set(benchmark, [])
-    benchmarks.get(benchmark)!.push({ arm, caze })
+    for (const name of [ benchmark, ...(SHARED[caze.name] !== undefined ? [ SHARED[caze.name] ] : []) ]) {
+        if (!benchmarks.has(name))
+            benchmarks.set(name, [])
+        benchmarks.get(name)!.push({ arm, caze })
+    }
 }
 if (benchmarks.size === 0) {
     console.error(`compare: no runs found below "${base}"`)
@@ -105,7 +170,7 @@ if (benchmarks.size === 0) {
 for (const [ benchmark, arms ] of [ ...benchmarks.entries() ].sort(([ a ], [ b ]) => a.localeCompare(b))) {
     const groups = GROUPS[benchmark] ?? []
     const rows: string[][] = [ [ "arm", "run", "outcome", "suite tests",
-        ...(groups.length > 0 ? [ "test groups" ] : []), "exec oracles", "cost", "duration" ] ]
+        ...(groups.length > 0 ? [ "test groups" ] : []), "exec oracles", "user turns/words", "cost", "duration" ] ]
     const uplift: string[] = []
     for (const { arm, caze } of arms.sort((a, b) => a.arm.localeCompare(b.arm))) {
         const scores: number[] = []
@@ -124,7 +189,7 @@ for (const [ benchmark, arms ] of [ ...benchmarks.entries() ].sort(([ a ], [ b ]
             rows.push([ arm, String(run.run), run.outcome, suite !== null ? `${suite[0]}/${suite[1]}` : "0/?",
                 ...(groups.length > 0 ? [ groupScores(run, groups) ] : []),
                 execs.length > 0 ? `${execs.filter((oracle) => oracle.pass).length}/${execs.length}` : "-",
-                `$${run.costUsd.toFixed(2)}`, `${(run.durationMs / 60000).toFixed(1)}m` ])
+                userEffort(run), `$${run.costUsd.toFixed(2)}`, `${(run.durationMs / 60000).toFixed(1)}m` ])
         }
         const mean = scores.length > 0 ? scores.reduce((sum, score) => sum + score, 0) / scores.length : NaN
         const best = scores.length > 0 ? Math.max(...scores) : NaN

@@ -382,12 +382,15 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
         }
     }
 
-    /*  in plan mode, an "ExitPlanMode" call is auto-approved (the simulated user
-        accepts every plan), and right after it the session is switched over to
-        "acceptEdits" (outside the permission round-trip, on the next message),
-        so the approved plan gets implemented in the same session  */
+    /*  in plan mode, an "ExitPlanMode" call is auto-approved (resp. reviewed by the
+        simulated user under "turns.reviewPlan"), and right after it the session is
+        switched over to "acceptEdits" (outside the permission round-trip, on the next
+        message), so the approved plan gets implemented in the same session -- except
+        under "endAtPlan", where the session ends at the approved plan  */
     let planApproved = false
     let planSwitched = false
+    let planEnded    = false
+    let planReviews  = 0
 
     /*  the session options: the working-copy plugin, the sandboxed environment and
         settings, automatically classified permissions, and a hard budget and turn cap
@@ -435,8 +438,45 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
         },
         ...(simulator === null && stage.permissionMode !== "plan" ? {} : {
             canUseTool: async (toolName, toolInput) => {
-                if (toolName === "ExitPlanMode")
+                if (toolName === "ExitPlanMode") {
+                    /*  the simulated user reviews the plan: anything but an approval is
+                        feedback, which rejects the plan (up to "turns.maxTurns" reviews)  */
+                    if (simulator !== null && stage.turns!.reviewPlan && planReviews < stage.turns!.maxTurns) {
+                        planReviews += 1
+                        const plan = String((toolInput as { plan?: unknown }).plan ?? "")
+                        const ask  = "Please review my plan. Reply exactly APPROVE to approve it, " +
+                            `or tell me what to change.\n\n${plan}`
+                        let reply: string | null
+                        try {
+                            reply = await simulate(() => simulator.nextTurn([ ...result.dialog, { role: "assistant", text: ask } ]))
+                        }
+                        catch (err) {
+                            result.simFailed = true
+                            result.failure   = err instanceof Error ? err.message : String(err)
+                            abort.abort()
+                            return { behavior: "deny", message: "simulated user unavailable" }
+                        }
+                        result.dialog.push({ role: "assistant", text: ask }, { role: "user", text: reply ?? "APPROVE" })
+                        if (reply !== null && !/^[\s*_"'`]*APPROVE\b/i.test(reply))
+                            return { behavior: "deny", message: `The user did not approve the plan: ${reply}` }
+                    }
                     planApproved = true
+                    if (stage.endAtPlan) {
+                        planEnded = true
+                        return {
+                            behavior: "deny",
+                            message:  "The plan is approved and saved. Stop now without implementing " +
+                                "anything: the implementation follows later, in another session."
+                        }
+                    }
+                }
+                if (toolName === "AskUserQuestion" && simulator !== null && planApproved && stage.turns!.untilPlan) {
+                    /*  the user is gone once the plan is approved  */
+                    const questions = (toolInput as { questions?: Question[] }).questions ?? []
+                    const answers   = Object.fromEntries(questions.map((question) =>
+                        [ question.question, "No further input -- decide yourself." ]))
+                    return { behavior: "allow", updatedInput: { ...toolInput, answers } }
+                }
                 if (toolName === "AskUserQuestion" && simulator !== null) {
                     const questions = (toolInput as { questions?: Question[] }).questions ?? []
                     let answers: Record<string, string>
@@ -628,7 +668,7 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
                     budgetWatch({ message: { ...streamCall, usage: event.usage } })
                 continue
             }
-            if (planApproved && !planSwitched) {
+            if (planApproved && !planSwitched && !planEnded) {
                 planSwitched = true
                 await session.setPermissionMode("acceptEdits")
             }
@@ -715,7 +755,12 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
                 const cost  = usage !== undefined ? pricingCost(usage) : { usd: msg.total_cost_usd ?? 0, basis: "sdk" as const }
                 result.costUsd   = Math.max(result.costUsd, cost.usd)
                 result.costBasis = cost.basis
-                if (msg.is_error) {
+                if (msg.is_error && stage.cutoffOk && msg.subtype === "error_max_turns") {
+                    /*  a planned cut-off (e.g. of an interrupted implementation): a normal stop  */
+                    result.stopReason = "cutoff"
+                    push(null)
+                }
+                else if (msg.is_error) {
                     /*  an API error carries the subtype "success", so prefer its terminal reason  */
                     const extra  = msg as { api_error_status?: number | null, terminal_reason?: string, result?: unknown }
                     const status = extra.api_error_status ?? null
@@ -728,7 +773,8 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
                         (status !== null ? ` (HTTP ${status}): ${text}` : "")
                     push(null)
                 }
-                else if (simulator === null || userTurns >= stage.turns!.maxTurns)
+                else if (simulator === null || userTurns >= stage.turns!.maxTurns || planEnded
+                    || (stage.turns!.untilPlan && planApproved))
                     push(null)
                 else {
                     const turn = await simulate(() => simulator.nextTurn(result.dialog))
@@ -780,6 +826,10 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
         }
         if (result.sdkHung && !/SDK did not end/.test(result.failure))
             result.failure += ` (SDK did not end within ${SDK_GRACE_MS / 1000}s after the abort)`
+
+        /*  the non-zero exit after a planned cut-off is its mere consequence, too  */
+        if (result.stopReason === "cutoff" && result.failure === "")
+            result.errored = false
     }
     finally {
         finished = true

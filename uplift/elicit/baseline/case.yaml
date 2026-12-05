@@ -1,0 +1,26 @@
+#   uplift benchmark "elicit", baseline arm (see "uplift/elicit/README.md"):
+#   plain Claude Code in plan mode on a vague request; a guarded stakeholder
+#   (simulated) answers its questions and reviews its plan, but is unavailable
+#   once the plan is approved; scored by a hidden 25-detail suite
+promptFile: request.md
+plugin: false
+permissionMode: plan
+runs: 3
+minPass: 1
+timeoutSec: 1500
+maxAgentTurns: 96
+budget: { maxUsd: 5.00 }
+turns:
+  simulator: llm
+  persona: persona.md
+  model: claude-opus-5-5
+  maxTurns: 12
+  reviewPlan: true
+  untilPlan: true
+fixture:
+  git: true
+  files: fixture/tree
+oracles:
+  - notErrored: true
+  - suite:
+      dir: suite

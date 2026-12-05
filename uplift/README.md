@@ -11,6 +11,9 @@ oracles:
 | `implement` | the plan fidelity of `ase-task-implement` | `baseline`, `ase` | [`implement/README.md`](implement/README.md) |
 | `dissect` | the change-set splitting of `ase-repo-dissect` | `baseline`, `ase`, `ase-sequential` | [`dissect/README.md`](dissect/README.md) |
 | `lint` | the seeded-defect fixing of `ase-code-lint` | `baseline`, `ase` | [`lint/README.md`](lint/README.md) |
+| `elicit` | requirements elicitation of `ase-task-edit` + `ase-task-grill` vs. plan mode with a plan-reviewing stakeholder | `baseline`, `ase` | [`elicit/README.md`](elicit/README.md) |
+| `handoff` | a plan handed to a fresh implementation session (ASE arm: `elicit/ase`) | `baseline` | [`handoff/README.md`](handoff/README.md) |
+| `resume` | an implementation cut off and continued in a fresh session | `baseline`, `ase` | [`resume/README.md`](resume/README.md) |
 
 The results of the first full measurement and their interpretation are
 in [`RESULTS.md`](RESULTS.md).

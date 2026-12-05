@@ -1,0 +1,32 @@
+#   uplift benchmark "resume", ASE arm (see "uplift/resume/README.md"): the
+#   same 33-point plan as an ASE task, implemented by "ase-task-implement",
+#   cut off after 20 agentic turns, and re-run in a fresh session
+stages:
+  - skill: ase-task-implement
+    args: "--next DONE expenses"
+    maxAgentTurns: 9
+    cutoffOk: true
+    timeoutSec: 900
+    budget: { maxUsd: 3.00 }
+  - skill: ase-task-implement
+    args: "--next DONE expenses"
+    maxAgentTurns: 96
+    timeoutSec: 1200
+    budget: { maxUsd: 4.00 }
+runs: 3
+minPass: 1
+fixture:
+  git: true
+  lifecycle: solo
+  tasks:
+    - fixture/TASK-expenses.md
+  files: fixture/tree
+  config:
+    project:
+      task:
+        default:
+          changeset: worktree
+oracles:
+  - notErrored: true
+  - suite:
+      dir: suite

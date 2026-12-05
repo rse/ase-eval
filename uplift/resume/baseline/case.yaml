@@ -1,0 +1,25 @@
+#   uplift benchmark "resume", baseline arm (see "uplift/resume/README.md"):
+#   plain Claude Code implements a 33-point PLAN.md, is cut off after 9
+#   agentic turns, and a fresh session continues it; scored by the hidden
+#   25-detail behavior suite plus a structure suite (incl. no duplicated work)
+stages:
+  - promptFile: implement.md
+    plugin: false
+    maxAgentTurns: 9
+    cutoffOk: true
+    timeoutSec: 900
+    budget: { maxUsd: 3.00 }
+  - promptFile: continue.md
+    plugin: false
+    maxAgentTurns: 96
+    timeoutSec: 1200
+    budget: { maxUsd: 4.00 }
+runs: 3
+minPass: 1
+fixture:
+  git: true
+  files: fixture/tree
+oracles:
+  - notErrored: true
+  - suite:
+      dir: suite

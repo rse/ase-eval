@@ -123,9 +123,9 @@ holds the authoritative schema.
 | `maxAgentTurns`   | cap of the agentic turns of one session, a runaway guard cheaper than dollars for uncached models |
 | `maxToolCalls`    | cap of the tool calls of one session (incl. sub-agents), overriding `$ASE_TEST_MAX_TOOL_CALLS` |
 | `fixture`         | `git` (init and commit the project), `config` (written to `.ase/config.yaml`), `tasks` (task plan files seeded into `.ase/task/`), `lifecycle` (of the seeded store), `files` (a file tree copied into the project), `change` (see below), `setup` (see below), `mcp` (see below) |
-| `turns`           | interactive session: `simulator` (`scripted` with `script`, or `llm` with `persona`), `model`, `maxTurns` |
+| `turns`           | interactive session: `simulator` (`scripted` with `script`, or `llm` with `persona`), `model`, `maxTurns`, and for plan mode `reviewPlan` (the simulated user reviews the plan of each `ExitPlanMode` call: `APPROVE` approves it, any other reply denies it with that feedback) and `untilPlan` (the user is unavailable once a plan is approved: no further free-text turns, and every `AskUserQuestion` gets "No further input -- decide yourself.") |
 | `disallowedTools` | tools the session must not use, e.g. `[ Edit, Write ]`                                         |
-| `permissionMode`  | `plan` starts the session in Claude Code plan mode; its `ExitPlanMode` call is auto-approved and switches to `acceptEdits` (single-session cases only) |
+| `permissionMode`  | `plan` starts the session in Claude Code plan mode; its `ExitPlanMode` call is auto-approved (unless `turns.reviewPlan`) and switches to `acceptEdits` (also per stage, see "Staged Cases") |
 | `plugin`          | `false` runs the session *without* the ASE plugin (no skills, hooks, or MCP server): a plain-agent baseline, e.g. of the uplift benchmarks; requires `promptFile`, and any ASE trace in the session (plugin, tool, or skill) aborts the run as infrastructure error `plugin` (default: `true`) |
 | `oracles`         | the checks deciding the verdict (at least one)                                                 |
 
@@ -214,8 +214,13 @@ review cases live in `cases/review/<name>/` (see `docs/review/README.md`).
 
 A staged case declares `stages` *instead* of `skill`/`promptFile` and
 carries `turns`, `timeoutSec`, `budget`, and `disallowedTools` per stage
-only. Each stage has `skill`, `args`, and optionally `turns`,
-`timeoutSec`, `budget`, `disallowedTools`, and `oracles`. Its `args` may
+only. Each stage has either `skill` and `args` or `promptFile` (a plain
+prompt), and optionally `turns`, `timeoutSec`, `budget`, `maxAgentTurns`,
+`disallowedTools`, `permissionMode`, `plugin`, `endAtPlan` (with
+`permissionMode: plan`: end the session right at the approved plan,
+before any implementation), `cutoffOk` (a hit `maxAgentTurns` cap is a
+planned stop, so the next stage continues, e.g. to model an interrupted
+session), and `oracles`. Its `args` may
 reference `{{stage<N>.lastMessage}}` of an earlier stage (without its
 `⧉ **ASE**` status lines and dialog frame lines). All stages run
 one after the other in the *same* sandbox, each in its own session. The

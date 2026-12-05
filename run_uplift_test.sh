@@ -3,10 +3,11 @@
 ##  run_uplift_test.sh -- run the ASE uplift benchmarks (see "uplift/README.md"):
 ##  "csvq" (the plain-Claude baseline arms one-shot and plan-mode of uplift/ plus
 ##  the ASE arm "flow/csvq-grill" of the regular cases) and the per-skill
-##  benchmarks "implement", "dissect", and "lint" (a baseline and an ASE arm each,
+##  benchmarks "implement", "dissect", "lint", "elicit", "handoff" (whose ASE arm
+##  is the one of "elicit"), and "resume" (a baseline and an ASE arm each,
 ##  both in uplift/), under the same conditions, and print the comparison tables
 ##
-##  Usage: ./run_uplift_test.sh [--bench csvq|implement|dissect|lint|all[,...]]
+##  Usage: ./run_uplift_test.sh [--bench csvq|implement|dissect|lint|elicit|handoff|resume|all[,...]]
 ##             [--force-model <model>] [harness options, e.g. --jobs=3]
 ##
 ##  A failing arm is an expected *result* of a benchmark, so the exit code is
@@ -36,13 +37,13 @@ while [[ $# -gt 0 ]]; do
 done
 set -- ${args[@]+"${args[@]}"}
 if [[ "$bench" == "all" ]]; then
-    bench="csvq,implement,dissect,lint"
+    bench="csvq,implement,dissect,lint,elicit,handoff,resume"
 fi
 IFS=, read -r -a benches <<< "$bench"
 for b in "${benches[@]}"; do
     case "$b" in
-        csvq | implement | dissect | lint ) ;;
-        * ) echo "unknown benchmark \"$b\" (expected csvq, implement, dissect, lint, or all)"; exit 2 ;;
+        csvq | implement | dissect | lint | elicit | handoff | resume ) ;;
+        * ) echo "unknown benchmark \"$b\" (expected csvq, implement, dissect, lint, elicit, handoff, resume, or all)"; exit 2 ;;
     esac
 done
 

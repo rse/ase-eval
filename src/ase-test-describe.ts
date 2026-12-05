@@ -9,8 +9,8 @@ import * as path from "node:path"
 
 import chalk     from "chalk"
 
-import type { TestCase, OracleSpec, Turns } from "./ase-test-case.js"
-import { skillPrompt }                      from "./ase-test-session.js"
+import type { TestCase, OracleSpec, Turns, Stage } from "./ase-test-case.js"
+import { skillPrompt }                             from "./ase-test-session.js"
 
 /*  normalize a string-or-list oracle value into a list  */
 const asList = (value: string | string[] | undefined): string[] =>
@@ -149,8 +149,16 @@ const describeTurns = (caze: TestCase, turns: Turns): string => {
         (process.env.ASE_TEST_SIM_MODEL ?? "claude-haiku-5-5")
     const persona = turns.persona !== "" ?
         `"${path.relative(caze.dir, turns.persona)}"` : "(none)"
-    return `simulator: llm persona ${persona} (model: ${model}, max turns: ${turns.maxTurns})`
+    return `simulator: llm persona ${persona} (model: ${model}, max turns: ${turns.maxTurns}` +
+        (turns.reviewPlan ? ", reviews the plan" : "") +
+        (turns.untilPlan  ? ", unavailable once the plan is approved" : "") + ")"
 }
+
+/*  render the permission mode line of a case resp. stage in plan mode  */
+const describeMode = (stage: Stage): string =>
+    `mode:      ${stage.permissionMode} permission mode (` +
+    (stage.endAtPlan ? "the session ends at the approved \"ExitPlanMode\" call)" :
+        "an approved \"ExitPlanMode\" call switches to \"acceptEdits\")")
 
 /*  render the human-readable description of one test case: its exact input
     (prompt, fixture, simulator, resp. the stages) and its expected output
@@ -194,8 +202,7 @@ export const describeCase = (caze: TestCase): string => {
         fixture.push(`MCP servers [ ${caze.fixture.mcp.join(", ")} ] of the developer's agent tool configuration`)
     lines.push(`    fixture:   ${fixture.join(", ")}`)
     if (!caze.staged && caze.stages[0].permissionMode !== "auto")
-        lines.push(`    mode:      ${caze.stages[0].permissionMode} permission mode ` +
-            "(an \"ExitPlanMode\" call is approved and switches to \"acceptEdits\")")
+        lines.push(`    ${describeMode(caze.stages[0])}`)
     if (!caze.staged && !caze.stages[0].plugin)
         lines.push("    plugin:    none (a plain-agent baseline: any ASE trace aborts the run)")
     if (caze.disallowedTools.length > 0)
@@ -206,12 +213,17 @@ export const describeCase = (caze: TestCase): string => {
     /*  the stages of a staged case: their first user turns, simulators, and
         diagnostic oracles  */
     for (const [ index, stage ] of (caze.staged ? caze.stages : []).entries()) {
-        const prompt = skillPrompt(stage.skill, stage.args).split("\n")
+        const prompt = (stage.skill !== "" ? skillPrompt(stage.skill, stage.args) : stage.prompt).split("\n")
         lines.push(`    stage ${index + 1}:   ${prompt[0]}` +
             (prompt.length > 1 ? chalk.dim(` (+${prompt.length - 1} more lines)`) : "") +
             chalk.dim(` (timeout: ${stage.timeoutSec}s, budget: $${stage.maxUsd.toFixed(2)}` +
                 (stage.maxAgentTurns !== null ? `, agent turns: ${stage.maxAgentTurns}` : "") +
-                (stage.maxToolCalls  !== null ? `, tool calls: ${stage.maxToolCalls}`   : "") + ")"))
+                (stage.maxToolCalls  !== null ? `, tool calls: ${stage.maxToolCalls}`   : "") +
+                (stage.cutoffOk ? ", cut-off at the agent turns is a planned stop" : "") + ")"))
+        if (stage.permissionMode !== "auto")
+            lines.push(`      ${describeMode(stage)}`)
+        if (!stage.plugin)
+            lines.push("      plugin:    none (a plain-agent baseline: any ASE trace aborts the run)")
         if (stage.turns !== null)
             lines.push(`      ${describeTurns(caze, stage.turns)}`)
         if (stage.oracles.length > 0) {

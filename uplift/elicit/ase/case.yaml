@@ -1,0 +1,54 @@
+#   uplift benchmark "elicit", ASE arm (see "uplift/elicit/README.md"): the same
+#   vague request through plan editing, grilling (both with the simulated
+#   stakeholder), and a fresh, user-less implementation session; also serves
+#   as the ASE arm of "handoff" (its implementation already runs in a fresh session)
+stages:
+  - skill: ase-task-edit
+    args: >-
+      --next DONE expenses: I need a small command line tool "expenses.py"
+      (plain Python 3, standard library only) that turns the CSV export of
+      my bank account into an expense report by category. The files
+      "export.csv" and "rates.json" in the project show the data it has to
+      handle. Ask me whatever you need to know.
+    timeoutSec: 900
+    budget: { maxUsd: 2.50 }
+    turns:
+      simulator: llm
+      persona: persona.md
+      model: claude-opus-5-5
+      maxTurns: 8
+    oracles:
+      - taskStore:
+          id: expenses
+          exists: true
+  - skill: ase-task-grill
+    args: "--rounds 3 --until MAY --next DONE expenses"
+    timeoutSec: 1200
+    budget: { maxUsd: 5.00 }
+    turns:
+      simulator: llm
+      persona: persona.md
+      model: claude-opus-5-5
+      maxTurns: 14
+  - skill: ase-task-implement
+    args: "--next DONE expenses"
+    timeoutSec: 1200
+    maxAgentTurns: 96
+    budget: { maxUsd: 4.00 }
+    oracles:
+      - fileExists: expenses.py
+runs: 3
+minPass: 1
+fixture:
+  git: true
+  lifecycle: solo
+  files: fixture/tree
+  config:
+    project:
+      task:
+        default:
+          changeset: worktree
+oracles:
+  - notErrored: true
+  - suite:
+      dir: suite

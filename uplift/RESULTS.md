@@ -10,6 +10,13 @@ hit a design limit of the skill (`dissect`). What ASE did add is mostly
 *process* value (task bookkeeping, explicit decision logs, self-checks),
 which these oracles do not score.
 
+**Follow-up (part 2, below):** three further benchmarks built to favor
+ASE (`elicit`, `handoff`, `resume`) did not show an ASE advantage
+either. Plan mode with a plan-reviewing stakeholder elicited *more* of a
+hidden 25-detail specification than ASE's edit + grill chain (23.7 vs.
+20.3 of 25), a plain session picked up a saved plan-mode plan without
+help (25/25), and both arms resumed or completed a 33-point plan fully.
+
 ## Setup
 
 | Item | Value |
@@ -197,5 +204,172 @@ ASE plugin loaded.
 
 ```sh
 ./run_uplift_test.sh --bench csvq,implement,dissect,lint
+node --import tsx uplift/compare.mts results/uplift-<timestamp>
+```
+
+---
+
+Part 2: Benchmarks Targeting ASE's Structural Advantages (2026-12-05)
+====================================================================
+
+The four benchmarks above sat at a ceiling. The csvq transcripts showed
+why plan mode tied there: the harness auto-approved its plan, and the
+simulated user corrected the delivered tool afterwards. Part 2 removes
+that crutch and targets what ASE adds structurally: systematic
+elicitation (grill), a plan persisted outside the session (task store),
+and progress kept in the plan (checkboxes).
+
+## Setup
+
+| Item | Value |
+|---|---|
+| Results | `results/uplift-2026-12-05T17-47-33/` (smoke runs in `results/smoke-phase3*/`) |
+| Model | `claude-opus-5-5` for all sessions and the simulated user |
+| Runs | 3 per arm; csvq `plan-mode-review` 2 |
+| Fixture | `uplift/_expenses/`: `expenses.py`, a CLI turning a German bank CSV export into an expense report; a hidden spec of 25 testable details (formats, conversion with per-transaction rounding, payee categories, duplicates, refunds vs. income, report layout, month filter, budget, errors and exit codes). Reference passes 25/25. |
+| Persona | a guarded stakeholder: answers only what is asked, corrects contradictions, approves as soon as nothing shown contradicts the spec |
+| New harness keys | `turns.reviewPlan` (the simulated user reviews each `ExitPlanMode` plan: `APPROVE` or feedback, which denies it), `turns.untilPlan` (user unavailable after approval), stage keys `promptFile`/`permissionMode`/`plugin`, `endAtPlan`, `cutoffOk` (see `TESTS.md`) |
+| Spend | **$44.17** ($38.44 full run, $5.73 smoke runs); both parts together $89.79 of the $150 cap |
+
+## Summary
+
+| Benchmark | Plain Claude | ASE | ASE cost/run vs. plain | User turns/words (plain vs. ASE) |
+|---|---|---|---|---|
+| `elicit` (stakeholder reachable only until plan approval) | **23.7/25** (23, 24, 24) | 20.3/25 (23, 19, 19) | $5.89 vs. $0.56 (10.5x) | 3-7 / 447-835 vs. 5-10 / 314-488 |
+| `handoff` (plan in session 1, fresh implementer in session 2) | **25/25** (all 3) | 20.3/25 (= `elicit/ase`) | $5.89 vs. $0.77 (7.6x) | 4-6 / 554-744 vs. as above |
+| `resume` (33-point plan, cut off, continued fresh) | **32/32** (all 3) | **32/32** (all 3) | $3.57 vs. $0.72 (5x) | none |
+| csvq `plan-mode-review` (part 1's csvq, plan reviewed, no user after approval) | **12/12** (both) | (part 1: 12/12) | (part 1: $4.34 vs. $0.47) | 2 / 112-125 |
+
+## Per benchmark
+
+### `elicit`: requirements elicitation
+
+| arm | run | suite tests | missed details | user turns/words | cost | duration |
+|---|---|---|---|---|---|---|
+| baseline | 1 | 23/25 | budget lines, usage error format | 3/447 | $0.53 | 2.7m |
+| baseline | 2 | 24/25 | usage error format | 5/720 | $0.56 | 3.1m |
+| baseline | 3 | 24/25 | usage error format | 7/835 | $0.60 | 3.3m |
+| ase | 1 | 23/25 | usage error format, blank lines | 9/488 | $6.22 | 14.0m |
+| ase | 2 | 19/25 | title line, `--budget` entirely, `no expenses` | 5/314 | $4.90 | 10.9m |
+| ase | 3 | 19/25 | title line, per-transaction rounding, usage error format | 10/394 | $6.54 | 15.6m |
+
+- **The reviewed plan is plan mode's elicitation tool.** Plain Claude
+  asked 1-2 rounds of questions and then showed a *concrete* plan, with
+  exact CLI, sample output, and error lines. Each wrong detail was a
+  visible contradiction, and the stakeholder corrected all of them in one
+  reply (in the smoke run: about ten details at once). Every baseline run
+  then had the full report layout right.
+- **The grill asks, but it does not show.** ASE's questions were many and
+  precise (categories, duplicates key, refunds, rates). But in runs 2
+  and 3 the report's title line `Expenses <first> to <last>` never came
+  up in the dialog at all, and run 2 never learned about `--budget`. The
+  plan stated an output *without* a title, and the persona, who corrects
+  only contradictions it notices, approved it. The missing title alone
+  fails 4 tests (date, month, layout, sort), so it dominates the score
+  gap: by *missed details*, ASE missed 2/3/3, the baseline 2/1/1.
+- **The one detail both arms miss** is the usage error format: `argparse`
+  prints a `usage:` line before `expenses: error:`, but the spec demands
+  exactly one `expenses: error:` line.
+- ASE needed more user turns but fewer words: many short answers
+  instead of one long plan review.
+
+### `handoff`: plan handoff across sessions
+
+| arm | sessions | suite tests | cost/run | duration |
+|---|---|---|---|---|
+| baseline | plan mode ending at the approved plan (`endAtPlan`), then a fresh session: "Implement the feature we planned in the previous session." | 25/25 (all 3) | $0.70-0.87 | 3.3-4.4m |
+| ASE (= `elicit/ase`) | `ase-task-edit` + `ase-task-grill`, then `ase-task-implement` in a fresh session | 20.3/25 | $5.89 | 10.9-15.6m |
+
+- **The handoff cost plain Claude nothing.** The fresh session found the
+  plan file Claude Code had saved under `~/.claude/plans/` on its own,
+  every time (its third tool call in the smoke run: `cat
+  ~/.claude/plans/<name>.md`), and implemented it to 25/25. The
+  persisted plan of plan mode works as a handoff as long as both
+  sessions run on the same machine and account.
+- It even scored higher than the `elicit` baseline (25 vs. 23.7). The
+  likely cause: the split forces the plan to be complete, since the
+  implementer cannot fall back on conversation context. With n=3 this
+  may also be noise.
+- ASE's score is the same as in `elicit`; its loss is the elicitation,
+  not the handoff.
+
+### `resume`: interrupted implementation
+
+| arm | stage 1 (cap 9 agentic turns) | stage 2 (fresh) | suite tests | cost/run |
+|---|---|---|---|---|
+| baseline | finished the whole plan in 6-8 turns, **never cut off** | verified, fixed details | 32/32 (all 3) | $0.68-0.77 |
+| ase | cut off at the cap in all 3 runs, after writing the package and part of the tests; no checkbox ticked, no task saved | re-run `ase-task-implement`: found the uncommitted change set, completed the rest | 32/32 (all 3) | $3.27-3.97 |
+
+- **The benchmark did not test the baseline's resumption.** Plain Opus
+  wrote all modules in a few big tool calls and finished the 33-point
+  plan within 9 turns. ASE spent about 7 of its 9 turns on its preamble
+  (option parsing, task loading, Git state, reading the ChangeLog format
+  of the plugin), so only ASE was ever interrupted.
+- **ASE resumed cleanly.** Without any recorded progress (checkboxes are
+  ticked only at the end of a run), the second `ase-task-implement` run
+  noticed the "earlier, interrupted run" from the uncommitted change set,
+  wrote only the missing parts, and left no duplicated definitions
+  (`test_struct_no_duplicates` passed in all runs).
+- A meaningful resume test needs a cut-off measured in *work done*
+  (e.g. after N written files), not in agentic turns, which penalize
+  ASE's fixed preamble and reward plain Claude's batching.
+
+### csvq `plan-mode-review`
+
+The csvq baseline of part 1 re-run with `reviewPlan` and `untilPlan`:
+12/12 in both runs, $0.47/run, 2 user replies. So the post-delivery
+correction of part 1 was not needed: the plan review alone suffices.
+
+## Interpretation
+
+1. **Showing beats asking.** A concrete plan with sample output, reviewed
+   by the stakeholder, surfaced more hidden detail than a structured
+   interview, because a reviewer spots *wrong* details easily and the
+   plan makes each assumption visible. ASE's grill asks about the plan's
+   open points, but what the plan silently assumes (here: no title line)
+   is never asked about. A cheap ASE-side remedy to test: show the
+   stakeholder a concrete sample output at the end of `ase-task-edit`
+   resp. `ase-task-grill`, and have them approve it.
+2. **Claude Code's own plan persistence covers the plain handoff.** Plan
+   files under `~/.claude/plans/` are found and used by a fresh session.
+   The task store's advantages (sharing across machines, people, and
+   issue trackers, statuses, and history) do not show up in a
+   single-machine benchmark.
+3. **Turn-based interruption penalizes ASE.** Its fixed preamble uses
+   turns that plain Claude spends on work. When interrupted, ASE resumed
+   correctly from the code alone; whether plain Claude would have done so
+   is open.
+4. **The cost ratio holds:** ASE cost 5-10x more and took 3-5x longer
+   in every benchmark of part 2, too.
+
+### Confidence and caveats
+
+- **Persona design decides `elicit`.** The persona corrects
+  contradictions but never volunteers missing details. That favors a
+  plan with explicit (even wrong) details over one that omits them. A
+  stakeholder who reads plans for completeness would likely help ASE. The
+  persona was fixed before the run and not tuned afterwards.
+- **Cascading tests:** the missing title line fails 4 of 25 tests. The
+  missed-details column gives the less weighted picture (ASE 2.7 vs.
+  baseline 1.3 details per run).
+- **Small n:** 3 runs per arm; the ASE `elicit` arm varied by 4 tests
+  between runs, the baseline by 1.
+- **Same machine:** the `handoff` baseline profits from a plan file in
+  the shared home directory of both sessions.
+
+## Fixes made during part 2
+
+| Problem | Kind | Fix | Effect on results |
+|---|---|---|---|
+| `cutoffOk` stage ended as error: the SDK exits non-zero after an `error_max_turns` result, and the exception handler marked the session errored | harness bug | the exit after a planned cut-off is no error (`src/ase-test-session.ts`) | found in a smoke run, before the full run |
+| `resume` stage-1 cap of 20 turns: the ASE smoke run finished in 17 turns without a cut-off | benchmark design | cap lowered to 9 turns for both arms | baseline still finished within the cap (see above) |
+| hidden test `test_report_layout` fed the amount `-5,5`, which the spec does not cover | oracle bug | changed to `-5,50` | found in a smoke run, before the full run |
+| hidden test `test_err_invalid_date` required `line 2` right after the prefix, the spec only that the message names the line | oracle bug | prefix plus `line 2` anywhere | rescored offline from the kept sandboxes: `elicit/baseline` r3 23→24, `resume/baseline` r2, r3 31→32 (originals kept as `suite.orig.log`, `summary.json` marked "rescored offline") |
+
+## Reproduce
+
+```sh
+./run_uplift_test.sh --bench elicit,handoff,resume
+node --import tsx src/ase-test.ts -C uplift plan-mode-review
 node --import tsx uplift/compare.mts results/uplift-<timestamp>
 ```

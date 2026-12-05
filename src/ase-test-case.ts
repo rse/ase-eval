@@ -164,19 +164,30 @@ const oracleSchema = z.union([
 ])
 export type OracleSpec = z.infer<typeof oracleSchema>
 
-/*  the schema of the interactive turns of a session  */
+/*  the schema of the interactive turns of a session, where "reviewPlan" lets the
+    simulated user review an "ExitPlanMode" plan (instead of its auto-approval) and
+    "untilPlan" makes the user unavailable once a plan is approved  */
 const turnsSchema = z.strictObject({
     simulator:  z.enum([ "scripted", "llm" ]),
     script:     z.string().optional(),
     persona:    z.string().optional(),
     model:      z.string().optional(),
-    maxTurns:   z.number().int().min(1).optional()
+    maxTurns:   z.number().int().min(1).optional(),
+    reviewPlan: z.boolean().optional(),
+    untilPlan:  z.boolean().optional()
 })
 
 /*  the schema of one stage of a staged case: a session of its own in the shared
-    sandbox, with its own limits and its diagnostic (never verdict-deciding) oracles  */
+    sandbox (a skill or a free-text prompt), with its own limits and its diagnostic
+    (never verdict-deciding) oracles, where "endAtPlan" ends the session right at
+    an approved plan and "cutoffOk" turns a hit "maxAgentTurns" cap into a planned stop  */
 const stageSchema = z.strictObject({
-    skill:      z.string(),
+    skill:      z.string().optional(),
+    promptFile: z.string().optional(),
+    permissionMode: z.enum([ "plan" ]).optional(),
+    plugin:     z.boolean().optional(),
+    endAtPlan:  z.boolean().optional(),
+    cutoffOk:   z.boolean().optional(),
     args:       z.string().optional(),
     timeoutSec: z.number().int().min(1).optional(),
     maxAgentTurns: z.number().int().min(1).optional(),
@@ -234,6 +245,8 @@ export type Turns = {
     persona:    string
     model:      string
     maxTurns:   number
+    reviewPlan: boolean
+    untilPlan:  boolean
 }
 
 /*  one loaded and normalized stage: a single session in the shared sandbox,
@@ -249,6 +262,8 @@ export type Stage = {
     turns:      Turns | null
     permissionMode: "auto" | "plan"
     plugin:     boolean
+    endAtPlan:  boolean
+    cutoffOk:   boolean
     disallowedTools: string[]
     oracles:    OracleSpec[]
 }
@@ -342,7 +357,9 @@ export const caseLoad = (casesDir: string, file: string): TestCase => {
             scriptData: turns.script  !== undefined ? scriptLoad(resolve(turns.script, "script"), name) : null,
             persona:    turns.persona !== undefined ? resolve(turns.persona, "persona") : "",
             model:      process.env.ASE_TEST_SIM_FORCE ?? turns.model ?? "",
-            maxTurns:   turns.maxTurns ?? 16
+            maxTurns:   turns.maxTurns ?? 16,
+            reviewPlan: turns.reviewPlan ?? false,
+            untilPlan:  turns.untilPlan ?? false
         }
     }
 
@@ -385,17 +402,26 @@ export const caseLoad = (casesDir: string, file: string): TestCase => {
         }
         if ((stage.oracles ?? []).some((oracle) => "suite" in oracle))
             throw new Error(`case "${name}": "suite" oracle${where} is allowed at the top-level only`)
+        if ((stage.skill === undefined) === (stage.promptFile === undefined))
+            throw new Error(`case "${name}": exactly one of "skill" or "promptFile" is required${where}`)
+        if (stage.plugin === false && stage.promptFile === undefined)
+            throw new Error(`case "${name}": "plugin: false"${where} requires "promptFile" (a skill needs the plugin)`)
+        if (stage.endAtPlan === true && stage.permissionMode !== "plan")
+            throw new Error(`case "${name}": "endAtPlan"${where} requires "permissionMode: plan"`)
         return {
-            skill:      stage.skill,
+            skill:      stage.skill ?? "",
             args:       stage.args ?? "",
-            prompt:     "",
+            prompt:     stage.promptFile !== undefined ?
+                fs.readFileSync(resolve(stage.promptFile, "prompt"), "utf8").trim() : "",
             timeoutSec: stage.timeoutSec ?? 300,
             maxUsd:     stage.budget?.maxUsd ?? 2.0,
             maxAgentTurns: stage.maxAgentTurns ?? null,
             maxToolCalls: stage.maxToolCalls ?? null,
             turns:      turnsLoad(stage.turns, where),
-            permissionMode: "auto",
-            plugin:     true,
+            permissionMode: stage.permissionMode ?? "auto",
+            plugin:     stage.plugin ?? true,
+            endAtPlan:  stage.endAtPlan ?? false,
+            cutoffOk:   stage.cutoffOk ?? false,
             disallowedTools: stage.disallowedTools ?? [],
             oracles:    (stage.oracles ?? []).map(oracleResolve)
         }
@@ -404,7 +430,7 @@ export const caseLoad = (casesDir: string, file: string): TestCase => {
     const result: TestCase = {
         name,
         dir,
-        skill:      staged ? stages.map((stage) => stage.skill).join(" > ") : (spec.skill ?? ""),
+        skill:      staged ? stages.map((stage) => stage.skill !== "" ? stage.skill : "prompt").join(" > ") : (spec.skill ?? ""),
         args:       spec.args ?? "",
         prompt:     spec.promptFile !== undefined ?
             fs.readFileSync(resolve(spec.promptFile, "prompt"), "utf8").trim() : "",
@@ -454,9 +480,14 @@ export const caseLoad = (casesDir: string, file: string): TestCase => {
             turns:      result.turns,
             permissionMode: spec.permissionMode ?? "auto",
             plugin:     spec.plugin ?? true,
+            endAtPlan:  false,
+            cutoffOk:   false,
             disallowedTools: result.disallowedTools,
             oracles:    []
         } ]
+    for (const stage of result.stages)
+        if ((stage.turns?.reviewPlan === true || stage.turns?.untilPlan === true) && stage.permissionMode !== "plan")
+            throw new Error(`case "${name}": "turns.reviewPlan" and "turns.untilPlan" require "permissionMode: plan"`)
     caseCheckRes(result)
 
     /*  a review benchmark case must give nothing away: reject hinting terms in the

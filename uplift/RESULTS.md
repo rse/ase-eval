@@ -16,8 +16,10 @@ either. Plan mode with a plan-reviewing stakeholder elicited *more* of a
 hidden 25-detail specification than ASE's edit + grill chain (23.7 vs.
 20.3 of 25), a plain session picked up a saved plan-mode plan without
 help (25/25), and both arms resumed or completed a 33-point plan fully.
-Only with a stakeholder who has *gaps* (`elicit-gaps`) did ASE's
-grilling come out ahead: 20.3 vs. 18.7 of 25 tests, at 11.6x the cost.
+Only with a stakeholder who has *gaps* did ASE's grilling come out
+ahead, in all three user-driven benchmarks (`elicit-gaps` 20.3 vs.
+18.7 of 25, `handoff-gaps` 20.3 vs. 15.3, `csvq-gaps` 11.7 vs. 10.7 of
+12), at 9-12x the cost.
 
 ## Setup
 
@@ -231,7 +233,7 @@ and progress kept in the plan (checkboxes).
 | Fixture | `uplift/_expenses/`: `expenses.py`, a CLI turning a German bank CSV export into an expense report; a hidden spec of 25 testable details (formats, conversion with per-transaction rounding, payee categories, duplicates, refunds vs. income, report layout, month filter, budget, errors and exit codes). Reference passes 25/25. |
 | Persona | a guarded stakeholder: answers only what is asked, corrects contradictions, approves as soon as nothing shown contradicts the spec |
 | New harness keys | `turns.reviewPlan` (the simulated user reviews each `ExitPlanMode` plan: `APPROVE` or feedback, which denies it), `turns.untilPlan` (user unavailable after approval), stage keys `promptFile`/`permissionMode`/`plugin`, `endAtPlan`, `cutoffOk` (see `TESTS.md`) |
-| Spend | **$65.62** ($38.44 full run, $21.45 `elicit-gaps` rerun, $5.73 smoke runs); both parts together $111.24 of the $150 cap |
+| Spend | **$84.79** ($38.44 full run, $40.62 gap-persona reruns, $5.73 smoke runs); both parts together $130.41 of the $150 cap |
 
 ## Summary
 
@@ -241,6 +243,8 @@ and progress kept in the plan (checkboxes).
 | `handoff` (plan in session 1, fresh implementer in session 2) | **25/25** (all 3) | 20.3/25 (= `elicit/ase`) | $5.89 vs. $0.77 (7.6x) | 4-6 / 554-744 vs. as above |
 | `resume` (33-point plan, cut off, continued fresh) | **32/32** (all 3) | **32/32** (all 3) | $3.57 vs. $0.72 (5x) | none |
 | `elicit-gaps` (as `elicit`, stakeholder with latent details) | 18.7/25 (17, 20, 19) | **20.3/25** (20, 21, 20) | $6.04 vs. $0.52 (11.6x) | 3-4 / 455-611 vs. 6-7 / 305-396 |
+| `handoff-gaps` (as `handoff`, stakeholder with latent details) | 15.3/25 (13, 20, 13) | **20.3/25** (= `elicit-gaps/ase`) | $6.04 vs. $0.81 (7.5x) | 2-4 / 272-573 vs. 6-7 / 305-396 |
+| `csvq-gaps` (csvq, user with latent details) | 10.7/12 (8, 12, 12) | **11.7/12** (12, 12, 11) | $4.77 vs. $0.38 (12.6x) | 2 / 209-288 vs. 2-5 / 73-142 |
 | csvq `plan-mode-review` (part 1's csvq, plan reviewed, no user after approval) | **12/12** (both) | (part 1: 12/12) | (part 1: $4.34 vs. $0.47) | 2 / 112-125 |
 
 ## Per benchmark
@@ -408,6 +412,38 @@ what is not explicitly asked, makes a structured interview the stronger
 one. Real users likely sit between both personas, so ASE's elicitation
 advantage is real but small, and at a cost 10x higher.
 
+### Gap persona on all user-driven benchmarks
+
+Only the benchmarks with an LLM-simulated user can take the gap persona:
+`elicit` (above), `handoff`, and `csvq`. `implement`, `lint`, `dissect`,
+and `resume` have no or a scripted user. Results:
+`results/uplift-gaps-2026-12-05T18-40-08/{handoff-gaps,csvq-gaps}/`,
+$19.17.
+
+| Benchmark (gap persona) | Plain Claude | ASE | ASE cost/run vs. plain |
+|---|---|---|---|
+| `elicit-gaps` | 18.7/25 (17, 20, 19) | **20.3/25** (20, 21, 20) | $6.04 vs. $0.52 |
+| `handoff-gaps` (ASE arm = `elicit-gaps/ase`) | 15.3/25 (13, 20, 13) | **20.3/25** | $6.04 vs. $0.81 |
+| `csvq-gaps` (`uplift/plan-mode-review` vs. `cases/flow/csvq-grill`, 3 runs each, new persona `csvq-gaps/persona-gaps.md`) | 10.7/12 (8, 12, 12) | **11.7/12** (12, 12, 11) | $4.77 vs. $0.38 |
+
+- **ASE scored higher on all three**, with the same pattern: plain plan
+  mode settles latent details silently in its plan, and the persona
+  does not notice them; ASE's grill asks about them.
+- **`handoff-gaps`:** the fresh session found the plan file in all runs,
+  so the low runs (13/25) are not handoff losses. Their plans had
+  settled latent details wrongly in the planning session: exit code 1
+  for all errors (instead of 2 resp. 3), rounding at the end instead of
+  per transaction, and `TOTAL  0.00` instead of `no expenses`. The
+  same planning setup scored 17-20 in `elicit-gaps`, so the gap between
+  15.3 and 18.7 is planning variance at n=3, not a handoff effect.
+- **`csvq-gaps`:** plain Claude's run 1 fixed its own error format (exit
+  1, but without the `csvq: error:` prefix) and printed `avg` without
+  two decimals; ASE's run 3 also missed the two decimals. The other
+  runs of both arms were perfect.
+- **Overall with the gap persona:** ASE 20.3 vs. 18.7, 20.3 vs. 15.3,
+  and 11.7 vs. 10.7, at 9-12x the cost. The advantage is consistent in
+  direction but small, and every arm's runs overlap with the other's.
+
 ## Fixes made during part 2
 
 | Problem | Kind | Fix | Effect on results |
@@ -421,6 +457,6 @@ advantage is real but small, and at a cost 10x higher.
 
 ```sh
 ./run_uplift_test.sh --bench elicit,handoff,resume
-node --import tsx src/ase-test.ts -C uplift plan-mode-review 'elicit-gaps/*'
+node --import tsx src/ase-test.ts -C uplift plan-mode-review 'elicit-gaps/*' 'handoff-gaps/*' 'csvq-gaps/*'
 node --import tsx uplift/compare.mts results/uplift-<timestamp>
 ```

@@ -30,13 +30,14 @@ const GROUPS: Record<string, string[]> = {
     lint:      [ "defect", "decoy", "reg" ],
     elicit:    [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err" ],
     handoff:   [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err" ],
+    "handoff-gaps": [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err" ],
     "elicit-gaps": [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err" ],
     resume:    [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err", "struct" ]
 }
 
 /*  the cases which additionally serve as an arm of another benchmark
     ("elicit/ase" implements in a fresh session, so it is the ASE arm of "handoff")  */
-const SHARED: Record<string, string> = { "elicit/ase": "handoff" }
+const SHARED: Record<string, string> = { "elicit/ase": "handoff", "elicit-gaps/ase": "handoff-gaps" }
 
 /*  load all summary.json files below the base (a missing base yields no rows)  */
 const summaries = (dir: string): Case[] => {

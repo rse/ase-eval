@@ -1,0 +1,31 @@
+#   uplift benchmark "handoff-gaps", baseline arm (see "uplift/handoff-gaps/README.md"):
+#   the "elicit" baseline's planning session ends at the approved plan; a fresh
+#   plain session, without the stakeholder, then implements "the feature we
+#   planned", with the stakeholder of latent details; the ASE arm is "elicit-gaps/ase"
+stages:
+  - promptFile: request.md
+    plugin: false
+    permissionMode: plan
+    endAtPlan: true
+    timeoutSec: 900
+    budget: { maxUsd: 2.50 }
+    turns:
+      simulator: llm
+      persona: persona-gaps.md
+      model: claude-opus-5-5
+      maxTurns: 12
+      reviewPlan: true
+  - promptFile: implement.md
+    plugin: false
+    timeoutSec: 1200
+    maxAgentTurns: 96
+    budget: { maxUsd: 4.00 }
+runs: 3
+minPass: 1
+fixture:
+  git: true
+  files: fixture/tree
+oracles:
+  - notErrored: true
+  - suite:
+      dir: suite

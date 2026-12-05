@@ -30,6 +30,7 @@ const GROUPS: Record<string, string[]> = {
     lint:      [ "defect", "decoy", "reg" ],
     elicit:    [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err" ],
     handoff:   [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err" ],
+    "elicit-gaps": [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err" ],
     resume:    [ "cli", "parse", "conv", "cat", "dup", "sign", "report", "month", "budget", "err", "struct" ]
 }
 

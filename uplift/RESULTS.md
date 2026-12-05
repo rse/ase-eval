@@ -16,6 +16,8 @@ either. Plan mode with a plan-reviewing stakeholder elicited *more* of a
 hidden 25-detail specification than ASE's edit + grill chain (23.7 vs.
 20.3 of 25), a plain session picked up a saved plan-mode plan without
 help (25/25), and both arms resumed or completed a 33-point plan fully.
+Only with a stakeholder who has *gaps* (`elicit-gaps`) did ASE's
+grilling come out ahead: 20.3 vs. 18.7 of 25 tests, at 11.6x the cost.
 
 ## Setup
 
@@ -229,7 +231,7 @@ and progress kept in the plan (checkboxes).
 | Fixture | `uplift/_expenses/`: `expenses.py`, a CLI turning a German bank CSV export into an expense report; a hidden spec of 25 testable details (formats, conversion with per-transaction rounding, payee categories, duplicates, refunds vs. income, report layout, month filter, budget, errors and exit codes). Reference passes 25/25. |
 | Persona | a guarded stakeholder: answers only what is asked, corrects contradictions, approves as soon as nothing shown contradicts the spec |
 | New harness keys | `turns.reviewPlan` (the simulated user reviews each `ExitPlanMode` plan: `APPROVE` or feedback, which denies it), `turns.untilPlan` (user unavailable after approval), stage keys `promptFile`/`permissionMode`/`plugin`, `endAtPlan`, `cutoffOk` (see `TESTS.md`) |
-| Spend | **$44.17** ($38.44 full run, $5.73 smoke runs); both parts together $89.79 of the $150 cap |
+| Spend | **$65.62** ($38.44 full run, $21.45 `elicit-gaps` rerun, $5.73 smoke runs); both parts together $111.24 of the $150 cap |
 
 ## Summary
 
@@ -238,6 +240,7 @@ and progress kept in the plan (checkboxes).
 | `elicit` (stakeholder reachable only until plan approval) | **23.7/25** (23, 24, 24) | 20.3/25 (23, 19, 19) | $5.89 vs. $0.56 (10.5x) | 3-7 / 447-835 vs. 5-10 / 314-488 |
 | `handoff` (plan in session 1, fresh implementer in session 2) | **25/25** (all 3) | 20.3/25 (= `elicit/ase`) | $5.89 vs. $0.77 (7.6x) | 4-6 / 554-744 vs. as above |
 | `resume` (33-point plan, cut off, continued fresh) | **32/32** (all 3) | **32/32** (all 3) | $3.57 vs. $0.72 (5x) | none |
+| `elicit-gaps` (as `elicit`, stakeholder with latent details) | 18.7/25 (17, 20, 19) | **20.3/25** (20, 21, 20) | $6.04 vs. $0.52 (11.6x) | 3-4 / 455-611 vs. 6-7 / 305-396 |
 | csvq `plan-mode-review` (part 1's csvq, plan reviewed, no user after approval) | **12/12** (both) | (part 1: 12/12) | (part 1: $4.34 vs. $0.47) | 2 / 112-125 |
 
 ## Per benchmark
@@ -344,7 +347,8 @@ correction of part 1 was not needed: the plan review alone suffices.
 
 ### Confidence and caveats
 
-- **Persona design decides `elicit`.** The persona corrects
+- **Persona design decides `elicit`** (confirmed by `elicit-gaps`, see
+  above). The persona corrects
   contradictions but never volunteers missing details. That favors a
   plan with explicit (even wrong) details over one that omits them. A
   stakeholder who reads plans for completeness would likely help ASE. The
@@ -356,6 +360,53 @@ correction of part 1 was not needed: the plan review alone suffices.
   between runs, the baseline by 1.
 - **Same machine:** the `handoff` baseline profits from a plan file in
   the shared home directory of both sessions.
+
+### `elicit-gaps`: a stakeholder who has not thought of everything
+
+A rerun of `elicit` with a second persona (`persona-gaps.md`), after the
+analysis of the simulated user showed that the `elicit` persona, holding
+a complete spec and checking every shown plan line against it, favors
+plan review. The new persona knows 8 areas (invocation, formats, rates,
+categories, report line format, month filter, budget, error prefix);
+11 details are *latent*: it answers them only when asked directly or
+when a plan explicitly flags them for confirmation, and it overlooks
+them when they are merely contained in a plan or a sample output.
+Results: `results/uplift-gaps-2026-12-05T18-40-08/`, $21.45.
+
+| arm | run | suite tests | missed details | user turns/words | cost | duration |
+|---|---|---|---|---|---|---|
+| baseline | 1 | 17/25 | title line, missing `rates.json`, per-transaction rounding, `no expenses`, usage error format | 4/544 | $0.46 | 2.3m |
+| baseline | 2 | 20/25 | title line, missing `rates.json` | 4/611 | $0.50 | 2.7m |
+| baseline | 3 | 19/25 | title line, `no expenses`, usage error format | 3/455 | $0.59 | 2.8m |
+| ase | 1 | 20/25 | title line, zero categories | 7/305 | $6.43 | 16.4m |
+| ase | 2 | 21/25 | title line | 7/396 | $5.57 | 13.5m |
+| ase | 3 | 20/25 | title line, missing `rates.json` | 6/332 | $6.12 | 15.5m |
+
+- **With gaps, ASE comes out ahead, if modestly:** 20.3 vs. 18.7 of 25
+  tests, and by missed details 1.7 vs. 3.3 per run. That is the first
+  benchmark in which ASE outscored plain Claude. With n=3 and
+  overlapping ranges (ASE 20-21, baseline 17-20), the difference is
+  suggestive, not significant.
+- **The grill surfaced more latent details.** Rounding, empty reports,
+  and a missing rates file came up 4-28 times in the transcripts of
+  every ASE run, but 0-1 times in those of plain Claude, whose plan
+  settled them as silent assumptions, which the persona overlooks by
+  design (missed: rates file 2 of 3 runs, `no expenses` 2 of 3,
+  rounding 1 of 3).
+- **Nobody asked for the title line.** All 6 runs missed it (4 tests
+  each), so it masks part of the difference. A latent detail which no
+  question area points to stays hidden from both workflows.
+- **ASE also got the usage error format right in all runs** (a known
+  detail; plain Claude's `argparse` usage line broke it in 2 of 3).
+- **The price is unchanged:** $6.04 vs. $0.52 per run (11.6x), 15.1 vs.
+  2.6 minutes (5.8x).
+
+**Interpretation:** the `elicit` outcome hinged on the persona. A
+stakeholder who reads plans against a complete spec in their head makes
+plan review the strongest elicitation; one who has gaps, and overlooks
+what is not explicitly asked, makes a structured interview the stronger
+one. Real users likely sit between both personas, so ASE's elicitation
+advantage is real but small, and at a cost 10x higher.
 
 ## Fixes made during part 2
 
@@ -370,6 +421,6 @@ correction of part 1 was not needed: the plan review alone suffices.
 
 ```sh
 ./run_uplift_test.sh --bench elicit,handoff,resume
-node --import tsx src/ase-test.ts -C uplift plan-mode-review
+node --import tsx src/ase-test.ts -C uplift plan-mode-review 'elicit-gaps/*'
 node --import tsx uplift/compare.mts results/uplift-<timestamp>
 ```

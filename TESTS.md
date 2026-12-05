@@ -126,6 +126,7 @@ holds the authoritative schema.
 | `turns`           | interactive session: `simulator` (`scripted` with `script`, or `llm` with `persona`), `model`, `maxTurns` |
 | `disallowedTools` | tools the session must not use, e.g. `[ Edit, Write ]`                                         |
 | `permissionMode`  | `plan` starts the session in Claude Code plan mode; its `ExitPlanMode` call is auto-approved and switches to `acceptEdits` (single-session cases only) |
+| `plugin`          | `false` runs the session *without* the ASE plugin (no skills, hooks, or MCP server): a plain-agent baseline, e.g. of the uplift benchmarks; requires `promptFile`, and any ASE trace in the session (plugin, tool, or skill) aborts the run as infrastructure error `plugin` (default: `true`) |
 | `oracles`         | the checks deciding the verdict (at least one)                                                 |
 
 `fixture.change` (`files`, `delete`, `message`; requires `fixture.git`)
@@ -231,7 +232,10 @@ the run without evaluating the top-level oracles. Example:
     resp. against the last assistant message (free-text turn). An
     unmatched question takes `default`, else the first option, else
     `proceed`. A free-text turn ends the session when `end` matches or
-    when no rule matches and there is no `default`.
+    when no rule matches and there is no `default`. A rule may also carry
+    `run`, a shell command run in the project before the answer is given:
+    a user action the skill leaves to the user, e.g. the `git commit` of a
+    staged part (a failing command is no harness error).
 -   **LLM** (`persona.md`): a model plays the user along the persona and
     ends the session by replying `<<END>>` (or nothing).
 
@@ -346,7 +350,7 @@ sessions use the automatic permission mode of the agent tool.
 -   Every infrastructure error carries its kind (`infraKind` in the
     summary, `⚠ infra (<kind>)` in the console, `+N infra (kinds)` in
     the comparison): `gateway`, `api`, `mcp`, `sim`, `stall`, `eval`,
-    `crash`, `auth`, or `contaminated`.
+    `crash`, `auth`, `plugin` (an ASE trace in a session without the plugin), or `contaminated`.
 -   A lost agent tool login (`no longer accepts this session`, `Not logged
     in · Please run /login`, `Cloud gateway session expired`, found in a
     crash, a session error, the reply text, or an evaluation) is an

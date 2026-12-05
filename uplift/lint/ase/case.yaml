@@ -1,0 +1,21 @@
+#   uplift benchmark "lint", ASE arm (see "uplift/lint/README.md"): a module
+#   with 10 seeded code quality defects and 4 decoys is linted and auto-fixed
+#   by "ase-code-lint"; the hidden suite scores the fixed defects, the kept
+#   decoys, and the unchanged public behavior
+skill: ase-code-lint
+args: "--auto --no-changelog --severity=LOW ."
+runs: 3
+minPass: 1
+timeoutSec: 1200
+maxAgentTurns: 96
+maxToolCalls: 200
+budget: { maxUsd: 5.00 }
+fixture:
+  git: true
+  files: fixture/tree
+oracles:
+  - notErrored: true
+  - gitDiff:
+      unchanged: [ README.md ]
+  - suite:
+      dir: suite

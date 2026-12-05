@@ -3,6 +3,7 @@
 #   possible ("AskUserQuestion" is disallowed for single-shot sessions), so
 #   every unstated detail of the hidden specification must be guessed
 promptFile: prompt.md
+plugin: false
 runs: 2
 minPass: 1
 timeoutSec: 600

@@ -1,5 +1,31 @@
-The ASE Uplift Benchmark: What Does ASE Add?
-============================================
+The ASE Uplift Benchmarks: What Does ASE Add?
+=============================================
+
+Four benchmarks, each solving the *same* input with and without ASE and
+judging only the final artifact, black-box, with identical hidden
+oracles:
+
+| Benchmark | Measures | Arms | Details |
+|---|---|---|---|
+| `csvq` | the planning chain (edit, grill, implement) on a vague request | `one-shot`, `plan-mode`, `csvq-grill` | below |
+| `implement` | the plan fidelity of `ase-task-implement` | `baseline`, `ase` | [`implement/README.md`](implement/README.md) |
+| `dissect` | the change-set splitting of `ase-repo-dissect` | `baseline`, `ase`, `ase-sequential` | [`dissect/README.md`](dissect/README.md) |
+| `lint` | the seeded-defect fixing of `ase-code-lint` | `baseline`, `ase` | [`lint/README.md`](lint/README.md) |
+
+The results of the first full measurement and their interpretation are
+in [`RESULTS.md`](RESULTS.md).
+
+Every baseline arm runs plain Claude Code *without* the ASE plugin (case
+key `plugin: false`, see `TESTS.md`): no skills, hooks, persona, or MCP
+server, and any ASE trace in the session aborts the run as
+infrastructure error `plugin`.
+
+> **Notice:** csvq results taken before 2026-12-05 ran the baseline arms
+> *with* the plugin loaded (its session context, and its skills invocable
+> on their own), so their baselines were not plain Claude Code.
+
+The `csvq` Benchmark
+--------------------
 
 A three-arm experiment: the *same* vague request -- "a small command
 line tool `csvq.py` to select, filter, and aggregate CSV data" -- is
@@ -28,7 +54,7 @@ volunteers the specification. The coding agent runs on the Claude Code
 default models in all arms. A good process digs the details out; the
 one-shot arm never can.
 
-## Scoring
+### Scoring
 
 All arms share the same oracles: `fileExists: csvq.py`, three `exec`
 oracles comparing `csvq.py` against the hidden reference `oracle.py`
@@ -38,17 +64,22 @@ The suite separates the arms: core engineering (parsing, quoting) is
 guessable, the persona-only details (numeric filter rule, `avg` with
 two decimals, `csvq: error:` prefix, exit code 1) usually are not.
 
-## Running and comparing
+### Running and comparing
 
 ```sh
-./run_uplift_test.sh                        # all three arms + comparison (~$15-25, 6 runs)
-npm start test -- -C uplift -d              # describe the baseline arms (free)
+./run_uplift_test.sh                        # all four benchmarks + comparison
+./run_uplift_test.sh --bench csvq           # only csvq (~$15-25, 6 runs)
+./run_uplift_test.sh --bench implement,lint # a selection
+npm start test -- -C uplift -d              # describe all uplift cases (free)
 ```
 
-The runner executes the baselines (`--cases-dir uplift`), then the ASE
-arm (`--cases flow/csvq-grill`), both into one
-`results/uplift-<timestamp>/` base, and finally `uplift/compare.mts`
-prints the comparison -- including the time/cost view:
+For `csvq`, the runner executes the baselines (`--cases-dir uplift`),
+then the ASE arm (`--cases flow/csvq-grill`); every other benchmark runs
+both of its arms in one invocation (`--cases-dir uplift '<bench>/*'`).
+All go into one `results/uplift-<timestamp>/` base, and finally
+`uplift/compare.mts` prints one comparison table per benchmark --
+including the time/cost view and, for `implement` and `lint`, the
+passed tests per test group:
 
 ```
 | arm        | run | outcome | suite tests | exec oracles | cost  | duration |
@@ -57,14 +88,14 @@ prints the comparison -- including the time/cost view:
 | plan-mode  | 1   | fail    | 10/12       | 3/3          | $2.44 | 9.0m     |
 | csvq-grill | 1   | pass    | 12/12       | 3/3          | $6.10 | 19.2m    |
 
-uplift (hidden suite tests of the best run): one-shot 6/12, plan-mode 10/12, csvq-grill 12/12
+uplift (hidden suite tests): csvq-grill mean 12.0/12 best 12/12 ($6.10/run), one-shot mean 6.0/12 best 6/12 ($1.21/run), ...
 ```
 
 (Illustrative numbers.) A *failing baseline is an expected result*, not
 a regression: the runner's exit code is the ASE arm's, and the
 baselines only propagate an infrastructure stop (exit code 2).
 
-## Notes
+### Notes
 
 - `oracle.py`, `suite/`, `persona.md` (and the opener text of
   `prompt.md`) are duplicated in both baseline arms and in

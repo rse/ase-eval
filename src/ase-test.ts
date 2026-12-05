@@ -454,6 +454,7 @@ Promise<{ outcome: RunOutcome, retry: boolean }> => {
             stopReason:   last.stopReason,
             apiStatus:    last.apiStatus,
             mcpFailed:    results.some((r) => r.mcpFailed),
+            pluginLeak:   results.find((r) => r.pluginLeak !== "")?.pluginLeak ?? "",
             stalled:      last.stalled,
             simFailed:    last.simFailed,
             budgetHit:    last.budgetHit,
@@ -486,7 +487,7 @@ Promise<{ outcome: RunOutcome, retry: boolean }> => {
         /*  an infrastructure failure is a crash without any skill output -- a
             timeout is never one, as retrying the most expensive failure mode
             would double the spend of a merely too slow case  */
-        const infra = (last.crashed && !last.timedOut && !skillSpoke(last.output)) || result.mcpFailed || last.stalled
+        const infra = (last.crashed && !last.timedOut && !skillSpoke(last.output)) || result.mcpFailed || result.pluginLeak !== "" || last.stalled
             || last.simFailed
         const api   = last.apiStatus !== null
         if (sessionInterrupt.on) {
@@ -504,7 +505,7 @@ Promise<{ outcome: RunOutcome, retry: boolean }> => {
             outcome.failure = result.mcpFailed && result.failure === "" ?
                 "MCP server plugin:ase:ase failed to connect" : result.failure
             outcome.infraKind = GATEWAY_FAILURE.test(outcome.failure) ? "gateway" :
-                result.mcpFailed ? "mcp" : last.simFailed ? "sim" : last.stalled ? "stall" : api ? "api" : "crash"
+                result.pluginLeak !== "" ? "plugin" : result.mcpFailed ? "mcp" : last.simFailed ? "sim" : last.stalled ? "stall" : api ? "api" : "crash"
 
             /*  a stall (or a crash) amid the agent tool's own API retries or in a
                 gateway slowdown is a gateway error, which pauses all workers before

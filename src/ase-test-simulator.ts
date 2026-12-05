@@ -7,6 +7,7 @@
 import * as fs      from "node:fs"
 
 import YAML         from "yaml"
+import { execa }    from "execa"
 import { z }        from "zod"
 
 import type { Stage }   from "./ase-test-case.js"
@@ -37,11 +38,14 @@ export type Simulator = {
 export class SimulatorError extends Error {}
 
 /*  the schema of a scripted simulator "answers.yaml" file: ordered rules matching
-    the question or last assistant message, plus an optional fallback answer
-    (without a fallback, an unmatched free-text turn ends the session)  */
+    the question or last assistant message, each optionally running a shell command
+    in the project before answering (a user action, e.g. a "git commit" the skill
+    leaves to the user), plus an optional fallback answer (without a fallback, an
+    unmatched free-text turn ends the session)  */
 const scriptSchema = z.strictObject({
     rules: z.array(z.strictObject({
         when:   z.string(),
+        run:    z.string().optional(),
         answer: z.string()
     })).optional(),
     default: z.string().optional(),
@@ -77,14 +81,23 @@ const FALLBACK_ANSWER = "proceed"
     a question plus its option labels (for an "AskUserQuestion" call) resp. against
     the last assistant message (for a free-text turn), with the script parsed and
     validated once at case load time  */
-const scriptedSimulator = (stage: Stage): Simulator => {
+const scriptedSimulator = (stage: Stage, sandbox: Sandbox): Simulator => {
     const script = stage.turns!.scriptData!
-    const rules  = (script.rules ?? []).map((rule) => ({ when: new RegExp(rule.when, "s"), answer: rule.answer }))
+    const rules  = (script.rules ?? []).map((rule) => ({ when: new RegExp(rule.when, "s"), run: rule.run, answer: rule.answer }))
     const end    = script.end !== undefined ? new RegExp(script.end, "s") : null
-    const match  = (text: string): string | null => {
+
+    /*  a failing user action is no harness error: the tested skill sees its
+        effect (or the lack of it) just as with a real user  */
+    const match  = async (text: string): Promise<string | null> => {
         for (const rule of rules)
-            if (rule.when.test(text))
+            if (rule.when.test(text)) {
+                if (rule.run !== undefined)
+                    await execa(rule.run, {
+                        shell: true, cwd: sandbox.project, env: sandbox.env, extendEnv: false,
+                        stdin: "ignore", timeout: 60 * 1000, reject: false
+                    })
                 return rule.answer
+            }
         return script.default ?? null
     }
     return {
@@ -92,7 +105,7 @@ const scriptedSimulator = (stage: Stage): Simulator => {
             const answers: Record<string, string> = {}
             for (const question of questions) {
                 const scope = [ question.question, ...(question.options ?? []).map((o) => o.label) ].join("\n")
-                answers[question.question] = match(scope) ?? question.options?.[0]?.label ?? FALLBACK_ANSWER
+                answers[question.question] = (await match(scope)) ?? question.options?.[0]?.label ?? FALLBACK_ANSWER
             }
             return answers
         },
@@ -102,7 +115,7 @@ const scriptedSimulator = (stage: Stage): Simulator => {
                 return null
             if (end !== null && end.test(last.text))
                 return null
-            return match(last.text)
+            return await match(last.text)
         }
     }
 }
@@ -162,5 +175,5 @@ const llmSimulator = (stage: Stage, sandbox: Sandbox): Simulator => {
 export const simulatorCreate = (stage: Stage, sandbox: Sandbox): Simulator | null => {
     if (stage.turns === null)
         return null
-    return stage.turns.simulator === "scripted" ? scriptedSimulator(stage) : llmSimulator(stage, sandbox)
+    return stage.turns.simulator === "scripted" ? scriptedSimulator(stage, sandbox) : llmSimulator(stage, sandbox)
 }

@@ -1,0 +1,26 @@
+#   uplift benchmark "implement", ASE arm (see "uplift/implement/README.md"):
+#   a detailed task plan of 19 bullet-points (with a cancelled and a deferred
+#   one) is realized by "ase-task-implement"; the hidden suite has one test per
+#   bullet-point, so its score measures the plan fidelity of the implementation
+skill: ase-task-implement
+args: "--next DONE summary"
+runs: 3
+minPass: 1
+timeoutSec: 1200
+maxAgentTurns: 96
+budget: { maxUsd: 5.00 }
+fixture:
+  git: true
+  lifecycle: solo
+  tasks:
+    - fixture/TASK-summary.md
+  files: fixture/tree
+  config:
+    project:
+      task:
+        default:
+          changeset: worktree
+oracles:
+  - notErrored: true
+  - suite:
+      dir: suite

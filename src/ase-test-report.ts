@@ -15,8 +15,9 @@ import type { OracleResult } from "./ase-test-oracle.js"
 /*  the kind of an infrastructure error ("" for none): a gateway outage or server
     error, an API refusal or a sub-agent API error, an unconnected MCP server, a
     failed simulator, a stalled session, a failed evaluation, a plain crash, a lost
-    agent tool login, or a modified ASE working copy  */
-export type InfraKind = "gateway" | "api" | "mcp" | "sim" | "stall" | "eval" | "crash" | "auth" | "contaminated" | "fixture" | ""
+    agent tool login, a modified ASE working copy, a failed fixture, or an ASE
+    trace in a session without the plugin  */
+export type InfraKind = "gateway" | "api" | "mcp" | "sim" | "stall" | "eval" | "crash" | "auth" | "contaminated" | "fixture" | "plugin" | ""
 
 /*  the failure texts of a gateway outage resp. a transient server error (incl.
     a simulator or judge completion which still failed after its retries)  */

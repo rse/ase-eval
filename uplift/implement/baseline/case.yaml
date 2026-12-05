@@ -1,0 +1,18 @@
+#   uplift benchmark "implement", baseline arm (see "uplift/implement/README.md"):
+#   the same task plan, given as "PLAN.md" in the project, is implemented by
+#   plain Claude Code without the ASE plugin; same limits and hidden suite as
+#   the ASE arm
+promptFile: prompt.md
+plugin: false
+runs: 3
+minPass: 1
+timeoutSec: 1200
+maxAgentTurns: 96
+budget: { maxUsd: 5.00 }
+fixture:
+  git: true
+  files: fixture/tree
+oracles:
+  - notErrored: true
+  - suite:
+      dir: suite

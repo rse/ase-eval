@@ -195,6 +195,7 @@ const caseSchema = z.strictObject({
     args:       z.string().optional(),
     promptFile: z.string().optional(),
     permissionMode: z.enum([ "plan" ]).optional(),
+    plugin:     z.boolean().optional(),
     stages:     z.array(stageSchema).min(1).optional(),
     runs:       z.number().int().min(1).optional(),
     minPass:    z.number().int().min(1).optional(),
@@ -247,6 +248,7 @@ export type Stage = {
     maxToolCalls: number | null
     turns:      Turns | null
     permissionMode: "auto" | "plan"
+    plugin:     boolean
     disallowedTools: string[]
     oracles:    OracleSpec[]
 }
@@ -312,6 +314,8 @@ export const caseLoad = (casesDir: string, file: string): TestCase => {
             "and \"disallowedTools\" belong to the stages of a staged case")
     if (spec.stages !== undefined && spec.permissionMode !== undefined)
         throw new Error(`case "${name}": "permissionMode" is supported for single-session cases only`)
+    if (spec.plugin === false && spec.promptFile === undefined)
+        throw new Error(`case "${name}": "plugin: false" requires "promptFile" (a skill needs the plugin)`)
     if (spec.fixture?.change !== undefined && spec.fixture.git !== true)
         throw new Error(`case "${name}": "fixture.change" requires "fixture.git"`)
     const resolve = (ref: string, kind: string): string => {
@@ -391,6 +395,7 @@ export const caseLoad = (casesDir: string, file: string): TestCase => {
             maxToolCalls: stage.maxToolCalls ?? null,
             turns:      turnsLoad(stage.turns, where),
             permissionMode: "auto",
+            plugin:     true,
             disallowedTools: stage.disallowedTools ?? [],
             oracles:    (stage.oracles ?? []).map(oracleResolve)
         }
@@ -448,6 +453,7 @@ export const caseLoad = (casesDir: string, file: string): TestCase => {
             maxToolCalls: spec.maxToolCalls ?? null,
             turns:      result.turns,
             permissionMode: spec.permissionMode ?? "auto",
+            plugin:     spec.plugin ?? true,
             disallowedTools: result.disallowedTools,
             oracles:    []
         } ]

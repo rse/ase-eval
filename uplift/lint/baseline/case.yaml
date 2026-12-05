@@ -1,0 +1,20 @@
+#   uplift benchmark "lint", baseline arm (see "uplift/lint/README.md"): the same
+#   seeded module is linted and fixed by plain Claude Code without the ASE
+#   plugin; same limits and hidden suite as the ASE arm
+promptFile: prompt.md
+plugin: false
+runs: 3
+minPass: 1
+timeoutSec: 1200
+maxAgentTurns: 96
+maxToolCalls: 200
+budget: { maxUsd: 5.00 }
+fixture:
+  git: true
+  files: fixture/tree
+oracles:
+  - notErrored: true
+  - gitDiff:
+      unchanged: [ README.md ]
+  - suite:
+      dir: suite

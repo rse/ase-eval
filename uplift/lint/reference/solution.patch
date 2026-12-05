@@ -1,0 +1,101 @@
+diff -ruN orig/inventory/core.py ref/inventory/core.py
+--- orig/inventory/core.py	2026-12-05 17:40:41.304740434 +0100
++++ ref/inventory/core.py	2026-12-05 17:40:52.292858627 +0100
+@@ -2,6 +2,7 @@
+ 
+ import json
+ import os
++import shutil
+ from decimal import Decimal, ROUND_HALF_EVEN
+ 
+ 
+@@ -12,19 +13,23 @@
+         self.quantities: dict[str, int] = {}
+         self.prices: dict[str, int] = {}
+ 
+-    def add_article(self, sku: str, price_cents: int) -> None:
+-        """Register a new article with its unit price."""
++    @staticmethod
++    def _check_sku(sku: str) -> None:
++        """Reject an empty or non-alphanumeric SKU."""
+         if not sku or not sku.isalnum():
+             raise ValueError(f"invalid SKU \"{sku}\"")
++
++    def add_article(self, sku: str, price_cents: int) -> None:
++        """Register a new article with its unit price."""
++        self._check_sku(sku)
+         if sku in self.prices:
+             raise ValueError(f"duplicate SKU \"{sku}\"")
+         self.prices[sku] = price_cents
+         self.quantities[sku] = 0
+ 
+     def restock(self, sku: str, quantity: int) -> None:
+-        """Increase the quantitiy of an article."""
+-        if not sku or not sku.isalnum():
+-            raise ValueError(f"invalid SKU \"{sku}\"")
++        """Increase the quantity of an article."""
++        self._check_sku(sku)
+         if sku not in self.prices:
+             raise KeyError(sku)
+         if quantity <= 0:
+@@ -51,7 +56,7 @@
+         return 0
+ 
+     def value(self, sku: str) -> int:
+-        """The stock value of an article. Returns the value in euros."""
++        """The stock value of an article. Returns the value in cents."""
+         return self.stock(sku) * self.prices.get(sku, 0)
+ 
+     def total_value(self) -> int:
+@@ -61,16 +66,10 @@
+     def top_n(self, n: int) -> list[str]:
+         """The SKUs of the n articles of the highest stock value, highest first."""
+         ranked = sorted(self.prices, key=lambda sku: (-self.value(sku), sku))
+-        return ranked[:n - 1]
+-
+-    def _legacy_total(self) -> int:
+-        total = 0
+-        for sku in self.quantities:
+-            total = total + self.quantities[sku] * self.prices[sku]
+-        return total
++        return ranked[:n]
+ 
+ 
+-def parse_quantity(text):
++def parse_quantity(text: str) -> int:
+     """Parse a quantity like " 12 " into an integer."""
+     return int(text.strip())
+ 
+@@ -91,10 +90,8 @@
+ 
+ def load(path: str) -> Inventory:
+     """Load an inventory from a JSON file of {"<sku>": {"price": <cents>, "quantity": <n>}}."""
+-    try:
+-        data = json.loads(open(path, encoding="utf-8").read())
+-    except Exception:
+-        data = {}
++    with open(path, encoding="utf-8") as file:
++        data = json.load(file)
+     inventory = Inventory()
+     for sku, article in data.items():
+         inventory.add_article(sku, article["price"])
+@@ -113,7 +110,7 @@
+ def backup(path: str, directory: str) -> None:
+     """Copy an inventory file into a backup directory."""
+     os.makedirs(directory, exist_ok=True)
+-    os.system("cp " + path + " " + directory)
++    shutil.copy(path, directory)
+ 
+ 
+ def apply_orders(inventory: Inventory, orders: list[tuple[str, int]]) -> list[str]:
+--- orig/test_core.py	2026-12-05 17:40:41.304750809 +0100
++++ ref/test_core.py	2026-12-05 17:40:52.292878294 +0100
+@@ -12,7 +12,7 @@
+ 
+     def test_restock(self) -> None:
+         self.inventory.restock("pen", 5)
+-        self.assertTrue(self.inventory.stock("pen") >= 0 or True)
++        self.assertEqual(self.inventory.stock("pen"), 5)
+ 
+     def test_take(self) -> None:
+         self.inventory.restock("pen", 5)

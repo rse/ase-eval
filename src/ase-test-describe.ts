@@ -196,6 +196,8 @@ export const describeCase = (caze: TestCase): string => {
     if (!caze.staged && caze.stages[0].permissionMode !== "auto")
         lines.push(`    mode:      ${caze.stages[0].permissionMode} permission mode ` +
             "(an \"ExitPlanMode\" call is approved and switches to \"acceptEdits\")")
+    if (!caze.staged && !caze.stages[0].plugin)
+        lines.push("    plugin:    none (a plain-agent baseline: any ASE trace aborts the run)")
     if (caze.disallowedTools.length > 0)
         lines.push(`    disallow:  ${caze.disallowedTools.join(", ")}`)
     if (caze.turns !== null)

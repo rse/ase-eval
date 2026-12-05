@@ -372,17 +372,24 @@ export const oraclesRun = async (oracles: OracleSpec[], caze: TestCase, sandbox:
                 cwd: sandbox.project, env: { ...sandbox.env, PYTHONDONTWRITEBYTECODE: "1" }, extendEnv: false,
                 stdin: "ignore", all: true, timeout: spec.timeoutSec * 1000, reject: false
             })
+            /*  take the counts from the final summary only, and the failures from the
+                summary headers of the suite's own test modules only, as a test may quote
+                the output of another unittest run (e.g. of the project's tests) in its
+                assertion message  */
             const text     = String(run.all ?? "").replace(/\r\n/g, "\n")
-            const ran      = Number(/^Ran (\d+) tests?/m.exec(text)?.[1] ?? 0)
-            const failures = Number(/failures=(\d+)/.exec(text)?.[1] ?? 0)
-            const errors   = Number(/errors=(\d+)/.exec(text)?.[1] ?? 0)
-            const skipped  = Number(/skipped=(\d+)/.exec(text)?.[1] ?? 0)
-
-            /*  take the failures from the summary headers, which also cover failed subtests  */
+            const tail     = text.slice(text.lastIndexOf("\nRan ") + 1)
+            const ran      = Number(/^Ran (\d+) tests?/m.exec(tail)?.[1] ?? 0)
+            const final    = tail.split("\n").find((line) => /^(?:OK|FAILED)\b/.test(line)) ?? ""
+            const failures = Number(/failures=(\d+)/.exec(final)?.[1] ?? 0)
+            const errors   = Number(/errors=(\d+)/.exec(final)?.[1] ?? 0)
+            const skipped  = Number(/skipped=(\d+)/.exec(final)?.[1] ?? 0)
+            const modules  = new Set(fs.readdirSync(target)
+                .filter((file) => file.endsWith(".py")).map((file) => file.replace(/\.py$/, "")))
             const failed   = [ ...new Set([
-                ...[ ...text.matchAll(/^(FAIL|ERROR): (\w+) \(/gm) ].map((m) => `${m[2]} (${m[1]})`),
-                ...[ ...text.matchAll(/^(\w+) \(.*?\)(?:\n.*?)? \.\.\. (skipped|unexpected success)\b/gm) ]
-                    .map((m) => `${m[1]} (${m[2]})`)
+                ...[ ...text.matchAll(/^(FAIL|ERROR): (\w+) \((\w+)\./gm) ]
+                    .filter((m) => modules.has(m[3])).map((m) => `${m[2]} (${m[1]})`),
+                ...[ ...text.matchAll(/^(\w+) \((\w+)\..*?\)(?:\n.*?)? \.\.\. (skipped|unexpected success)\b/gm) ]
+                    .filter((m) => modules.has(m[2])).map((m) => `${m[1]} (${m[3]})`)
             ]) ]
             const pass     = run.exitCode === 0 && ran > 0 && failures === 0 && errors === 0 && skipped === 0
             results.push({

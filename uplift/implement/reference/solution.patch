@@ -1,0 +1,94 @@
+diff -ruN '--exclude=suite' orig/CHANGELOG.md ref/CHANGELOG.md
+--- orig/CHANGELOG.md	2026-12-05 17:35:59.252061522 +0100
++++ ref/CHANGELOG.md	2026-12-05 17:35:59.518762803 +0100
+@@ -1,5 +1,9 @@
+ # ChangeLog
+ 
++## 0.4.0 (UNRELEASED)
++
++-   FEATURE: `summary` command printing the monthly totals per account.
++
+ ## 0.3.0 (2026-04-20)
+ 
+ -   IMPROVEMENT: `balance` rejects amounts with more than two decimals.
+diff -ruN '--exclude=suite' orig/ledger/cli.py ref/ledger/cli.py
+--- orig/ledger/cli.py	2026-12-05 17:35:59.252028230 +0100
++++ ref/ledger/cli.py	2026-12-05 17:35:59.518743386 +0100
+@@ -3,9 +3,9 @@
+ import sys
+ 
+ from .io import parse
+-from .report import balance, format_balance
++from .report import balance, format_balance, format_cents, monthly_summary
+ 
+-USAGE = "usage: python3 -m ledger balance < entries.csv"
++USAGE = "usage: python3 -m ledger balance|summary [--account <name>] < entries.csv"
+ 
+ 
+ def fail(message: str, code: int = 2) -> int:
+@@ -31,4 +31,26 @@
+         for line in format_balance(balance(entries)):
+             print(line)
+         return 0
++    if command == "summary":
++        account = None
++        while args:
++            arg = args.pop(0)
++            if arg == "--account" and args:
++                account = args.pop(0)
++            else:
++                return fail(f"unknown option \"{arg}\"")
++        try:
++            entries = parse(sys.stdin.read())
++        except ValueError as err:
++            return fail(str(err), 1)
++        if not entries:
++            print("no entries")
++            return 0
++        if account is not None and all(entry.account != account for entry in entries):
++            return fail(f"unknown account \"{account}\"")
++        groups = monthly_summary(entries, account)
++        for month, name, cents in groups:
++            print(f"{month}  {name}  {format_cents(cents)}")
++        print(f"TOTAL  {format_cents(sum(cents for _, _, cents in groups))}")
++        return 0
+     return fail(f"unknown command \"{command}\"")
+diff -ruN '--exclude=suite' orig/ledger/report.py ref/ledger/report.py
+--- orig/ledger/report.py	2026-12-05 17:35:59.252022439 +0100
++++ ref/ledger/report.py	2026-12-05 17:35:59.518722303 +0100
+@@ -21,3 +21,14 @@
+ def format_balance(totals: dict[str, int]) -> list[str]:
+     """Render the balance as one "<account>: <amount>" line per account, sorted by account."""
+     return [f"{account}: {format_cents(totals[account])}" for account in sorted(totals)]
++
++
++def monthly_summary(entries: list[Entry], account: str | None = None) -> list[tuple[str, str, int]]:
++    """Sum the non-zero amounts per month and account, optionally of one account only."""
++    groups: dict[tuple[str, str], int] = {}
++    for entry in entries:
++        if entry.cents == 0 or (account is not None and entry.account != account):
++            continue
++        key = (entry.date[:7], entry.account)
++        groups[key] = groups.get(key, 0) + entry.cents
++    return [(month, name, cents) for (month, name), cents in sorted(groups.items())]
+diff -ruN '--exclude=suite' orig/README.md ref/README.md
+--- orig/README.md	2026-12-05 17:35:59.252066938 +0100
++++ ref/README.md	2026-12-05 17:35:59.518743386 +0100
+@@ -7,3 +7,5 @@
+ python3 -m ledger balance < entries.csv
+ python3 -m unittest discover -s tests
+ ```
++
++python3 -m ledger summary [--account <name>] < entries.csv
+diff -ruN '--exclude=suite' orig/tests/test_summary.py ref/tests/test_summary.py
+--- orig/tests/test_summary.py	1970-01-01 01:00:00.000000000 +0100
++++ ref/tests/test_summary.py	2026-12-05 17:35:59.518777928 +0100
+@@ -0,0 +1,8 @@
++import unittest
++from ledger.io import parse
++from ledger.report import monthly_summary
++class T(unittest.TestCase):
++    def test_group(self): self.assertEqual(monthly_summary(parse("date,account,amount,memo\n2026-01-01,a,1,x\n")), [("2026-01","a",100)])
++    def test_zero(self): self.assertEqual(monthly_summary(parse("date,account,amount,memo\n2026-01-01,a,0,x\n")), [])
++    def test_empty(self): self.assertEqual(monthly_summary([]), [])
++    def test_filter(self): self.assertEqual(monthly_summary(parse("date,account,amount,memo\n2026-01-01,a,1,x\n"), "b"), [])

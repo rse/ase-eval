@@ -1,0 +1,25 @@
+#   uplift benchmark "dissect", ASE arm in sequential mode (see
+#   "uplift/dissect/README.md"): the same 4-concern change set is walked part by
+#   part through the Git index by "ase-repo-dissect --sequential", which may split
+#   mixed hunks; the scripted user accepts and commits every part, and the hidden
+#   suite scores the resulting commits like the worktree arms score their worktrees
+skill: ase-repo-dissect
+args: "--sequential --max-parts 4"
+runs: 3
+minPass: 1
+timeoutSec: 1800
+maxAgentTurns: 160
+maxToolCalls: 300
+budget: { maxUsd: 8.00 }
+turns:
+  simulator: scripted
+  script: answers.yaml
+  maxTurns: 40
+fixture:
+  git: true
+  files: fixture/tree
+  setup: fixture/setup.sh
+oracles:
+  - notErrored: true
+  - suite:
+      dir: suite

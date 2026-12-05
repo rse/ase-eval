@@ -48,7 +48,8 @@ export type SessionRecord = {
     the user turns of the "turns.maxTurns" case setting; "stopReason" and
     "apiStatus" are the subtype and HTTP status of an error result message,
     "mcpFailed" flags a session whose ASE MCP server never connected or whose
-    ASE service failed to start,
+    ASE service failed to start, "pluginLeak" names the ASE trace (plugin, tool,
+    or skill) seen in a session run without the plugin,
     "stalled" one aborted by the watchdog after a too long silence, "simFailed"
     one whose simulator failed, "budgetHit" one aborted by the table-priced
     budget watchdog, "apiFlaky" the first gateway or server error seen inside
@@ -86,6 +87,7 @@ export type SessionResult = {
     stopReason:   string
     apiStatus:    number | null
     mcpFailed:    boolean
+    pluginLeak:   string
     simFailed:    boolean
     budgetHit:    boolean
     apiFlaky:     string
@@ -146,6 +148,12 @@ export const confineDecision = (toolName: string, toolInput: unknown,
 /*  render the invocation of the skill <skill> with the arguments <args>, adding the
     plugin namespace for an un-namespaced ASE skill (see "skillPrompt" of
     "tool/src/ase-agent-runtime-tool.ts")  */
+/*  whether a tool, plugin, MCP server, or skill name (resp. a "Skill" call input)
+    belongs to ASE  */
+const aseTrace = (name: string, input: string): boolean =>
+    /^(?:mcp__(?:plugin_)?ase|plugin:ase|ase:|ase$|ase-)/.test(name)
+    || (name === "Skill" && /"(?:ase:)?ase-/.test(input))
+
 export const skillPrompt = (skill: string, args: string): string => {
     const name = skill.startsWith("ase-") && !skill.includes(":") ? `ase:${skill}` : skill
     return `/${name}${args !== "" ? ` ${args}` : ""}`
@@ -160,7 +168,7 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
     const result: SessionResult = {
         messages: [], output: [], mainBlocks: [], lastText: "", dialog: [], sessionId: "", model: "",
         costUsd: 0, costAccurate: true, turns: 0, errored: false, crashed: false, timedOut: false, stalled: false, failure: "",
-        stopReason: "", apiStatus: null, mcpFailed: false, simFailed: false, budgetHit: false, apiFlaky: "",
+        stopReason: "", apiStatus: null, mcpFailed: false, pluginLeak: "", simFailed: false, budgetHit: false, apiFlaky: "",
         apiRetries: 0, apiRetryText: "", lastApiRetryAt: 0, stallAt: "", abortAt: "", sdkHung: false,
         looped: false, unparsedInputs: 0, slowStream: false, slowCps: 0, costLowerBound: false, costBasis: "sdk",
         agentTurns: 0, agentTurnsMax: 0, toolCalls: 0, toolCallsMax: 0, subSilentSec: 0,
@@ -389,7 +397,7 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
     const options: Options = {
         cwd:             sandbox.project,
         env:             sandbox.env,
-        plugins:         [ { type: "local", path: path.join(repoRoot, "plugin") } ],
+        plugins:         stage.plugin ? [ { type: "local", path: path.join(repoRoot, "plugin") } ] : [],
         settingSources:  [ "user" ],
         ...(Object.keys(sandbox.mcpServers).length > 0 ? { mcpServers: sandbox.mcpServers as Options["mcpServers"] } : {}),
         permissionMode:  stage.permissionMode,
@@ -485,6 +493,8 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
                 if (input.includes("__unparsedToolInput"))
                     result.unparsedInputs += 1
                 toolCalls += 1
+                if (!stage.plugin && result.pluginLeak === "" && aseTrace(String(block.name), input))
+                    result.pluginLeak = `ASE tool call "${String(block.name)}" in a session without the plugin`
                 if (Number.isFinite(toolMax) && toolMax > 0 && toolCalls >= toolMax && loopFailure === "")
                     loopFailure = `tool loop: ${toolCalls} tool calls (cap ${toolMax})`
                 const key   = `${String(block.name)} ${input}`
@@ -506,6 +516,19 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
             result.looped = true
             abort.abort()
         }
+
+        /*  a session without the plugin must never see any ASE trace, as it would
+            silently turn a plain-agent baseline into an ASE run  */
+        if (!stage.plugin && result.pluginLeak === "" && msg.type === "system" && msg.subtype === "init") {
+            const init  = msg as { plugins?: { name?: string }[], tools?: string[], mcp_servers?: { name?: string }[], skills?: string[] }
+            const names = [ ...(init.plugins ?? []).map((p) => String(p.name ?? "")), ...(init.tools ?? []),
+                ...(init.mcp_servers ?? []).map((m) => String(m.name ?? "")), ...(init.skills ?? []) ]
+            const leak  = names.find((n) => aseTrace(n, ""))
+            if (leak !== undefined)
+                result.pluginLeak = `ASE trace "${leak}" in a session without the plugin`
+        }
+        if (result.pluginLeak !== "" && !abort.signal.aborted)
+            abort.abort()
     }
 
     /*  the stream heartbeat: the streamed partial messages are not recorded one
@@ -735,6 +758,10 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
             if (result.failure === "" || err instanceof SimulatorError)
                 result.failure = err instanceof SimulatorError ? err.message : result.failure
         }
+        else if (result.pluginLeak !== "") {
+            result.costAccurate = false
+            result.failure      = result.pluginLeak
+        }
         else if (result.looped) {
             result.costAccurate = false
             result.failure      = loopFailure
@@ -787,6 +814,10 @@ export const runSession = async (stage: Stage, sandbox: Sandbox,
         as the sub-agent usages arrive only with the final result message  */
     if (!result.costAccurate && subagentTotal > 0)
         result.costLowerBound = true
+    if (result.pluginLeak !== "") {
+        result.errored = true
+        result.failure = result.pluginLeak
+    }
     if (result.looped) {
         result.errored      = true
         result.costAccurate = false

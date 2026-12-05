@@ -1,0 +1,19 @@
+#   uplift benchmark "dissect", ASE arm (see "uplift/dissect/README.md"): an
+#   uncommitted change set of 4 seeded concerns, whose hunks are interleaved
+#   inside the same Git hunks, is dissected by "ase-repo-dissect" into part
+#   worktrees; the hidden suite scores isolation, purity, and independence
+skill: ase-repo-dissect
+args: "--max-parts 4"
+runs: 3
+minPass: 1
+timeoutSec: 1200
+maxAgentTurns: 96
+budget: { maxUsd: 5.00 }
+fixture:
+  git: true
+  files: fixture/tree
+  setup: fixture/setup.sh
+oracles:
+  - notErrored: true
+  - suite:
+      dir: suite

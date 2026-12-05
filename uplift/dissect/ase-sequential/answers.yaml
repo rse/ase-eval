@@ -1,0 +1,23 @@
+#   the simulated user of the sequential walk: proceed with the cut, follow the
+#   recommendation of the skill for every staged part (ACCEPT, CHANGE, SKIP, or
+#   REGROUP without a hint), and commit every accepted part (the skill leaves
+#   committing to the user); only the final status of ase-repo-dissect itself
+#   ends the session, not the one of a nested skill like ase-repo-commit
+end: "skill: \\*\\*ase-repo-dissect\\*\\*, (?:▶ status: \\*\\*skill finished|✔ committed:)"
+rules:
+  - when: "Commit P\\d+: |Commit the staged part P\\d+"
+    run: "git commit -q --no-verify -m 'uplift part'"
+    answer: "COMMITTED"
+  - when: "Decide on the staged part.{0,300}?\\(recommended: \\**CHANGE"
+    answer: "CHANGE"
+  - when: "Decide on the staged part.{0,300}?\\(recommended: \\**SKIP"
+    answer: "SKIP"
+  - when: "Decide on the staged part.{0,300}?\\(recommended: \\**REGROUP"
+    answer: "REGROUP"
+  - when: "Decide on the staged part"
+    answer: "ACCEPT"
+  - when: "Along which hint"
+    answer: "NO HINT"
+  - when: "Walk the .* reported parts"
+    answer: "PROCEED"
+default: "PROCEED"

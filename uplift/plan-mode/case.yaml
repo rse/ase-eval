@@ -3,6 +3,7 @@
 #   plan") with the guarded spec-holding user simulated by claude-opus-5-5:
 #   questions and the plan approval are the only way to the hidden details
 promptFile: prompt.md
+plugin: false
 permissionMode: plan
 runs: 2
 minPass: 1

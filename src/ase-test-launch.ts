@@ -46,8 +46,10 @@ export const pickerToggle = (selected: boolean[], cursor: number, selectAll: boo
 }
 
 /*  run the interactive checkbox picker and resolve to the selected real-item
-    indices (without the optional "select all" pseudo entry), or null on abort  */
-const pick = (title: string, items: PickItem[], selectAll: boolean, initial: boolean[] = []): Promise<number[] | null> => {
+    indices (without the optional "select all" pseudo entry), or null on abort,
+    where a "single" picker behaves like radio buttons (SPACE checks only one)  */
+const pick = (title: string, items: PickItem[], selectAll: boolean, initial: boolean[] = [],
+    single = false): Promise<number[] | null> => {
     const list = selectAll ? [ { label: "select all tests", hint: "", value: "" }, ...items ] : items
     let cursor   = 0
     let selected = list.map((_item, i) => initial[i] ?? false)
@@ -84,7 +86,8 @@ const pick = (title: string, items: PickItem[], selectAll: boolean, initial: boo
                 draw()
             }
             else if (key.name === "space") {
-                selected = pickerToggle(selected, cursor, selectAll)
+                selected = single ? list.map((_item, i) => i === cursor) :
+                    pickerToggle(selected, cursor, selectAll)
                 draw()
             }
             else if (key.name === "return") {
@@ -285,14 +288,23 @@ const main = async (): Promise<void> => {
         selectedCases = pickedCases.map((i) => cases[i])
     }
 
+    /*  the model listing, fetched at most once for the model and judge pickers  */
+    let modelItemsCache: PickItem[] | null = null
+    const modelItemsGet = async (): Promise<PickItem[]> => {
+        if (modelItemsCache === null) {
+            console.log(chalk.dim("fetching the available models..."))
+            modelItemsCache = await modelList()
+        }
+        return modelItemsCache
+    }
+
     /*  step 2: pick the models (no pre-selection, no "select all"),
         or take the ids of --models as they are (already resolved)  */
     let models: string[]
     if (opts.models !== null)
         models = opts.models
     else {
-        console.log(chalk.dim("fetching the available models..."))
-        const modelItems = await modelList()
+        const modelItems = await modelItemsGet()
         let pickedModels: number[] | null = null
         while (pickedModels === null || pickedModels.length === 0) {
             pickedModels = await pick("Select the models to run the tests with:", modelItems, false)
@@ -300,6 +312,22 @@ const main = async (): Promise<void> => {
                 throw new Error("aborted -- no tests were run")
         }
         models = pickedModels.map((i) => modelItems[i].value)
+    }
+
+    /*  step 2b: pick the judge and simulator model (the first listed model pre-checked),
+        or take --ref-model, or skip with --yes (then $ASE_TEST_REF_MODEL, else the default)  */
+    let refModel = opts.refModel ?? process.env.ASE_TEST_REF_MODEL ?? REF_MODEL_DEFAULT
+    if (opts.refModel === null && !opts.yes) {
+        const refItems = await modelItemsGet()
+        if (refItems.length === 0)
+            throw new Error("model listing is empty -- pass --ref-model")
+        let pickedRef: number[] | null = null
+        while (pickedRef === null || pickedRef.length !== 1) {
+            pickedRef = await pick("Select the judge and simulator model:", refItems, false, [ true ], true)
+            if (pickedRef === null)
+                throw new Error("aborted -- no tests were run")
+        }
+        refModel = refItems[pickedRef[0]].value
     }
 
     /*  step 3: optionally skip, per model, the cases it passed in every run of its
@@ -321,7 +349,6 @@ const main = async (): Promise<void> => {
     })
 
     /*  step 4: confirm the matrix, as every run burns real tokens  */
-    const refModel    = opts.refModel ?? process.env.ASE_TEST_REF_MODEL ?? REF_MODEL_DEFAULT
     const refFallback = opts.refFallback ?? process.env.ASE_TEST_REF_FALLBACK ?? REF_FALLBACK_DEFAULT
     const totalRuns   = plans.reduce((sum, plan) => sum + plan.runs, 0)
     console.log(`\n${selectedCases.length} test(s) x ${models.length} model(s), ${totalRuns} run(s) in total, ` +

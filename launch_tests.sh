@@ -12,8 +12,9 @@
 ##  Launcher options (each one given skips its interactive step):
 ##    --tests <globs>    comma-separated case globs, e.g. --tests probe/help,meta/*
 ##    --models <ids>     comma-separated model ids to force, e.g. --models claude-haiku-5-5
-##    --ref-model <id>   fixed judge and simulator model of all runners
-##                       (default: $ASE_TEST_REF_MODEL, else eu.anthropic.claude-opus-5-5)
+##    --ref-model <id>   fixed judge and simulator model of all runners (default: picked
+##                       interactively, the first listed model pre-checked; with --yes:
+##                       $ASE_TEST_REF_MODEL, else eu.anthropic.claude-opus-5-5)
 ##    --ref-fallback <id> judge and simulator model after a safeguard refusal
 ##                       (default: $ASE_TEST_REF_FALLBACK, else eu.anthropic.claude-sonnet-5)
 ##    -F, --only-failed  skip, per model, the cases it passed 100% in its last two

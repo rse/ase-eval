@@ -36,6 +36,16 @@ models:
         outUsdPerM:         20.00
         cacheReadUsdPerM:   0.20
         cacheWriteUsdPerM:  5.00
+    "global.amazon.ergo-1.0":
+        inUsdPerM:          1.00
+        outUsdPerM:         3.00
+        cacheReadUsdPerM:   0.03
+        cacheWriteUsdPerM:  1.25
+    "global.zai.glm-5.4":
+        inUsdPerM:          1.40
+        outUsdPerM:         4.40
+        cacheReadUsdPerM:   0.26
+        cacheWriteUsdPerM:  1.75
     "openai.gpt-oss-120b-1:0":
         inUsdPerM:          0.15
         outUsdPerM:         0.60

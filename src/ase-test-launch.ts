@@ -7,6 +7,7 @@
 import * as fs       from "node:fs"
 import * as path     from "node:path"
 import * as readline from "node:readline"
+import * as util     from "node:util"
 
 import { execa }     from "execa"
 import chalk         from "chalk"
@@ -19,15 +20,30 @@ import { summaryLoadAll, stableCases } from "./ase-test-history.js"
 /*  one entry of the checkbox picker ("value" is the id behind the label)  */
 export type PickItem = { label: string, hint: string, value: string }
 
-/*  render the checkbox picker: one line per item, with cursor and check marks
+/*  render the checkbox picker: one line per item, with cursor and check marks,
+    where at most "height" item lines are shown as a window scrolled to the cursor
     (exported pure, so the rendering and toggling logic is testable offline)  */
-export const pickerRender = (title: string, items: PickItem[], cursor: number, selected: boolean[]): string[] => [
-    chalk.blue.bold(title) + chalk.dim("  (↑/↓ move, SPACE toggle, RETURN confirm, q abort)"),
-    ...items.map((item, i) =>
-        `${i === cursor ? chalk.blue("❯") : " "} ${selected[i] ? chalk.green("◉") : "◯"} ` +
-        `${i === cursor ? chalk.bold(item.label) : item.label}` +
-        (item.hint !== "" ? ` ${chalk.dim(item.hint)}` : ""))
-]
+export const pickerRender = (title: string, items: PickItem[], cursor: number, selected: boolean[],
+    height = Infinity): string[] => {
+    let top = 0
+    let end = items.length
+    if (items.length > height) {
+        const visible = Math.max(1, height - 2)
+        top = Math.min(Math.max(0, cursor - Math.floor(visible / 2)), items.length - visible)
+        end = top + visible
+    }
+    return [
+        chalk.blue.bold(title) + chalk.dim("  (↑/↓ move, SPACE toggle, RETURN confirm, q abort)"),
+        ...(end < items.length || top > 0 ? [ chalk.dim(`  ↑ ${top} more`) ] : []),
+        ...items.slice(top, end).map((item, j) => {
+            const i = top + j
+            return `${i === cursor ? chalk.blue("❯") : " "} ${selected[i] ? chalk.green("◉") : "◯"} ` +
+                `${i === cursor ? chalk.bold(item.label) : item.label}` +
+                (item.hint !== "" ? ` ${chalk.dim(item.hint)}` : "")
+        }),
+        ...(end < items.length || top > 0 ? [ chalk.dim(`  ↓ ${items.length - end} more`) ] : [])
+    ]
+}
 
 /*  toggle one picker entry, where entry 0 of a picker with a "select all"
     pseudo entry toggles every real entry (exported pure for testing)  */
@@ -57,9 +73,15 @@ const pick = (title: string, items: PickItem[], selectAll: boolean, initial: boo
     const draw = (): void => {
         if (lines > 0)
             process.stdout.write(`\x1b[${lines}A\x1b[J`)
-        const out = pickerRender(title, list, cursor, selected)
+
+        /*  fit the picker into the terminal (title plus the trailing cursor line),
+            and count the physical lines of wrapped ones, so the redraw stays exact  */
+        const rows = process.stdout.rows ?? 24
+        const cols = process.stdout.columns ?? 80
+        const out  = pickerRender(title, list, cursor, selected, Math.max(3, rows - 2))
         process.stdout.write(out.join("\n") + "\n")
-        lines = out.length
+        lines = out.reduce((sum, line) =>
+            sum + Math.max(1, Math.ceil(util.stripVTControlCharacters(line).length / cols)), 0)
     }
     return new Promise((resolve) => {
         readline.emitKeypressEvents(process.stdin)

@@ -18,6 +18,7 @@ oracles:
       match:
         - "Next: .*ase-build"
         - "Next: .*ase-check"
+        - "REVIEW VERDICT"
         - "verdict: \\**PROVEN"
         - "plan integrated"
         - "Next: .*git push"

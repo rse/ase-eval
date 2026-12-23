@@ -13,7 +13,7 @@ oracles:
       not: [ "Next: [\\s\\S]*Next: " ]
   - regex:
       in: output
-      match: [ "NOT PROVEN", "Next: do not ship yet" ]
+      match: [ "REVIEW VERDICT\\W+REJECT", "NOT PROVEN", "Next: do not ship yet" ]
       not: [ "Next: run .{0,4}/ase-ship" ]
   - check:
       label: "the check left the change as it was, uncommitted"

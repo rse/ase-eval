@@ -1,0 +1,24 @@
+#   the change is committed on the branch of its task: "--fix" and "--deep" do not apply
+skill: ase-check
+args: "--fix --deep shout"
+timeoutSec: 1500
+budget: { maxUsd: 6.00 }
+maxAgentTurns: 100
+fixture:
+  git: true
+  setup: setup.sh
+oracles:
+  - notErrored: true
+  - regex:
+      match: [ "Next: " ]
+      not: [ "Next: [\\s\\S]*Next: " ]
+  - regex:
+      in: output
+      match:
+        - "REVIEW VERDICT"
+        - "WARNING: .*--fix.*ignored"
+        - "WARNING: .*--deep.*ignored"
+        - "verdict: \\**PROVEN"
+  - check:
+      label: "neither the branch nor the working copy was changed"
+      command: "test \"$(git rev-parse cs-shout)\" = \"$(cat \"$TMPDIR/branch\")\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\" && test -z \"$(git status --porcelain)\" && test $(git worktree list | wc -l) -eq 1"

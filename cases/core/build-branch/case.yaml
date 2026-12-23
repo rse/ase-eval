@@ -11,7 +11,7 @@ stages:
           label: "record the state after the build"
           command: "git status --porcelain > \"$TMPDIR/status\"; git diff ase-test-base --stat >> \"$TMPDIR/status\"; git rev-parse --verify refs/heads/cs-shout > \"$TMPDIR/branch\"; test ! -s \"$TMPDIR/status\" && test -s \"$TMPDIR/branch\""
   - skill: ase-check
-    args: "--fix --deep shout"
+    args: shout
     timeoutSec: 1500
     maxAgentTurns: 100
     budget: { maxUsd: 6.00 }
@@ -29,8 +29,7 @@ oracles:
       in: output
       match:
         - "changeset set to .*branch:cs-shout"
-        - "--fix.* is ignored"
-        - "--deep.* is ignored"
+        - "REVIEW VERDICT"
         - "verdict: \\**PROVEN"
         - "plan integrated"
   - check:

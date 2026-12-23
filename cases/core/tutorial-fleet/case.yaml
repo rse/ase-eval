@@ -36,6 +36,7 @@ oracles:
       match:
         - "changeset set to .*branch:cs-shout"
         - "Next: .*ase agent fleet start"
+        - "REVIEW VERDICT"
         - "verdict: \\**PROVEN"
         - "Next: .*ase-ship"
         - "plan integrated"

@@ -18,6 +18,7 @@ stages:
 fixture:
   git: true
   setup: setup.sh
+runs: 2
 oracles:
   - regex:
       in: output

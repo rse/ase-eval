@@ -8,6 +8,7 @@ fixture:
   git: true
   setup: setup.sh
   headless: false
+runs: 2
 oracles:
   - notErrored: true
   - regex: { in: output, match: [ "with this message", "nothing was committed" ] }

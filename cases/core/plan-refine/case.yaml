@@ -1,0 +1,20 @@
+#   planning without a task id while the current task is not built yet: refine it
+skill: ase-tasks
+args: shout
+timeoutSec: 900
+maxAgentTurns: 60
+budget: { maxUsd: 4.00 }
+turns: { simulator: scripted, script: answers.yaml, maxTurns: 5 }
+fixture:
+  git: true
+  setup: setup.sh
+  headless: false
+runs: 2
+oracles:
+  - notErrored: true
+  - regex: { in: output, match: [ "How does the request relate to the current task", "Next: .*ase-build" ] }
+  - taskStore: { id: shout, status: DRAFTED, count: 1, bodyMatch: "-s\\b" }
+  - regex: { in: file, file: .ase/task/TASK-shout.md, match: [ "HELLO, ADA!" ] }
+  - check:
+      label: "no project file was changed"
+      command: "test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""

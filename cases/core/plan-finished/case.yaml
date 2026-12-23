@@ -7,6 +7,7 @@ maxAgentTurns: 60
 fixture:
   git: true
   setup: setup.sh
+runs: 2
 oracles:
   - notErrored: true
   - regex:

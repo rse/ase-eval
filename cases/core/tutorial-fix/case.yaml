@@ -22,6 +22,7 @@ fixture:
   git: true
   setup: setup.sh
   headless: false
+runs: 2
 oracles:
   - notErrored: true
   - regex:

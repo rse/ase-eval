@@ -9,6 +9,7 @@ fixture:
   git: true
   setup: setup.sh
   headless: false
+runs: 2
 oracles:
   - regex:
       in: output

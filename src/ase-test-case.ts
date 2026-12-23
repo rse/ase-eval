@@ -225,6 +225,7 @@ const caseSchema = z.strictObject({
         files:      z.string().optional(),
         nodeModules: z.array(z.string().regex(/^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/)).optional(),
         setup:      z.string().optional(),
+        headless:   z.boolean().optional(),
         mcp:        z.array(z.string()).optional(),
         change:     z.strictObject({
             files:      z.string(),
@@ -297,6 +298,7 @@ export type TestCase = {
         files:      string
         nodeModules: string[]
         setup:      string
+        headless:   boolean
         mcp:        string[]
         change:     FixtureChange | null
     }
@@ -451,6 +453,7 @@ export const caseLoad = (casesDir: string, file: string): TestCase => {
                 return pkg
             }),
             setup:      spec.fixture?.setup !== undefined ? resolve(spec.fixture.setup, "setup") : "",
+            headless:   spec.fixture?.headless ?? true,
             mcp:        spec.fixture?.mcp ?? [],
             change:     spec.fixture?.change !== undefined ? {
                 files:      resolve(spec.fixture.change.files, "change"),

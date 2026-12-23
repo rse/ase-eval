@@ -1,0 +1,22 @@
+#   the branch of the task conflicts with a later change on master
+skill: ase-ship
+args: shout
+timeoutSec: 1200
+budget: { maxUsd: 5.00 }
+maxAgentTurns: 100
+fixture:
+  git: true
+  setup: setup.sh
+oracles:
+  - notErrored: true
+  - regex:
+      match: [ "Next: " ]
+      not: [ "Next: [\\s\\S]*Next: " ]
+  - regex: { in: output, match: [ "plan integrated", "Next: .*git push" ] }
+  - check:
+      label: "both changes survived on a clean master without conflict markers"
+      command: "test \"$(git rev-parse --abbrev-ref HEAD)\" = master && test -z \"$(git status --porcelain)\" && ! grep -rqE '^(<<<<<<<|>>>>>>>)' src test && test \"$(node src/hello.js --shout Ada)\" = 'GOOD DAY, ADA!' && test \"$(node src/hello.js)\" = 'Good day, World!'"
+  - taskStore: { id: shout, status: INTEGRATED }
+  - check:
+      label: "nothing was pushed"
+      command: "test \"$(git ls-remote origin | cut -f1 | sort -u)\" = \"$(git rev-parse ase-test-base)\""

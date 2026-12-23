@@ -1,0 +1,35 @@
+#   everything "ase-build" has to refuse, without touching anything
+stages:
+  - skill: ase-build
+    args: "add an option --loud which prints the greeting twice"
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "ERROR: expected a single task", "Next: .*ase-plan" ] }
+  - skill: ase-build
+    args: nosuch
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "ERROR: no plan to build", "Next: .*ase-plan" ] }
+  - skill: ase-build
+    args: shout
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "ERROR: task is already finished", "Next: .*ase-plan" ] }
+fixture:
+  git: true
+  setup: setup.sh
+oracles:
+  - regex:
+      in: output
+      match:
+        - "ERROR: expected a single task"
+        - "ERROR: no plan to build"
+        - "ERROR: task is already finished"
+        - "Next: [\\s\\S]*Next: [\\s\\S]*Next: "
+  - check:
+      label: "the plan of task shout is unchanged"
+      command: "diff \"$TMPDIR/shout.orig.md\" .ase/task/TASK-shout.md"
+  - taskStore: { count: 1 }
+  - check:
+      label: "no commit, no project file, and no task plan was changed"
+      command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""

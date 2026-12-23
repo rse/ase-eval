@@ -1,0 +1,17 @@
+#   nobody can confirm a commit headless, so nothing is committed
+skill: ase-ship
+timeoutSec: 600
+budget: { maxUsd: 3.00 }
+maxAgentTurns: 60
+fixture:
+  git: true
+  setup: setup.sh
+oracles:
+  - notErrored: true
+  - regex:
+      match: [ "Next: " ]
+      not: [ "Next: [\\s\\S]*Next: " ]
+  - regex: { in: output, match: [ "nothing was committed" ] }
+  - check:
+      label: "no commit, and the index is as before"
+      command: "test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\" && git status --porcelain | diff \"$TMPDIR/status\" -"

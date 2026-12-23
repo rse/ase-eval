@@ -189,6 +189,10 @@ const sandboxPopulate = async (caze: TestCase, root: string): Promise<Sandbox> =
         tool credential; (3) PLUS the optional gateway endpoint and tuning  */
     const env = sandboxBaseEnv(dirs)
 
+    /*  a case with a simulated user can exercise the dialogs a skill skips when headless  */
+    if (!caze.fixture.headless)
+        env.ASE_HEADLESS = "false"
+
     /*  optionally load all MCP tool schemas upfront instead of deferring them behind
         "ToolSearch", whose "tool_reference" results a gateway may not expand for
         non-Anthropic models (see https://code.claude.com/docs/en/mcp.md)  */

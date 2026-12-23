@@ -97,7 +97,11 @@ export const changesetDiff = async (sandbox: Sandbox): Promise<string> => {
             if ((err as NodeJS.ErrnoException).code !== "ENOENT")
                 throw err
         })
-        await git(sandbox, [ "add", "--all", ...paths ], env)
+
+        /*  drop the ASE state afterwards instead of excluding it by pathspec, as
+            Git refuses to add an explicitly named path which is ignored  */
+        await git(sandbox, [ "add", "--all", "--", "." ], env)
+        await git(sandbox, [ "rm", "-r", "-f", "-q", "--cached", "--ignore-unmatch", "--", ".ase" ], env)
         const { stdout: diff } = await git(sandbox, [ "diff", "--cached", ...args, sandbox.baseRef, ...paths ], env)
         return diff !== "" && !diff.endsWith("\n") ? `${diff}\n` : diff
     }

@@ -1,0 +1,3 @@
+rules:
+  - when: "ase-docs-proofread"
+    answer: "CANCEL"

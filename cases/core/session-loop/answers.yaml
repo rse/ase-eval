@@ -1,0 +1,12 @@
+rules:
+  - when: "Next: [^\n]*git push"
+    answer: "Thank you, that is all."
+  - when: "Next: [^\n]*do not ship yet[^\n]*/ase-check --fix"
+    answer: "/ase:ase-check --fix"
+  - when: "Next: run `?/ase-build"
+    answer: "/ase:ase-build"
+  - when: "Next: run `?/ase-check"
+    answer: "/ase:ase-check"
+  - when: "Next: run `?/ase-ship"
+    answer: "/ase:ase-ship"
+end: "Next: [^\n]*git push"

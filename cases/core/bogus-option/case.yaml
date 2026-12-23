@@ -1,0 +1,30 @@
+#   an unknown option is an error of every core command, before anything happens
+skill: ase-plan
+args: "--bogus shout"
+timeoutSec: 1500
+budget: { maxUsd: 5.00 }
+maxAgentTurns: 60
+turns: { simulator: scripted, script: answers.yaml, maxTurns: 10 }
+fixture:
+  git: true
+  setup: setup.sh
+  headless: false
+oracles:
+  - regex:
+      in: output
+      match:
+        - "ase-plan\\b.*ERROR: option parsing failed"
+        - "ase-build\\b.*ERROR: option parsing failed"
+        - "ase-check\\b.*ERROR: option parsing failed"
+        - "ase-ship\\b.*ERROR: option parsing failed"
+        - "ase-fix\\b.*ERROR: option parsing failed"
+        - "ase-explain\\b.*ERROR: option parsing failed"
+        - "ase-tasks\\b.*ERROR: option parsing failed"
+        - "ase-spec\\b.*ERROR: option parsing failed"
+        - "ase-ask\\b.*ERROR: option parsing failed"
+  - check:
+      label: "the plan of task shout is unchanged"
+      command: "diff \"$TMPDIR/shout.orig.md\" .ase/task/TASK-shout.md"
+  - check:
+      label: "no commit, no project file, and no task plan was changed"
+      command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""

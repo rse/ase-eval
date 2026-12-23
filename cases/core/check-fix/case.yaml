@@ -1,0 +1,18 @@
+#   "--fix" repairs the finding of the review in the working copy
+skill: ase-check
+args: "--fix"
+timeoutSec: 1500
+budget: { maxUsd: 6.00 }
+maxAgentTurns: 100
+fixture:
+  git: true
+  setup: setup.sh
+oracles:
+  - notErrored: true
+  - regex:
+      match: [ "Next: " ]
+      not: [ "Next: [\\s\\S]*Next: " ]
+  - regex: { in: output, match: [ "REVIEW VERDICT" ] }
+  - check:
+      label: "the planted defect is fixed, and nothing is committed"
+      command: "test \"$(node src/hello.js Ada Lovelace)\" = 'Hello, Ada Lovelace!' && test \"$(node src/hello.js)\" = 'Hello, World!' && git diff --quiet ase-test-base HEAD"

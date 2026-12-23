@@ -1,0 +1,3 @@
+rules:
+  - when: "with this message"
+    answer: "COMMIT"

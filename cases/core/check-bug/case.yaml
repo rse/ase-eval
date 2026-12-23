@@ -1,0 +1,20 @@
+#   a planted defect: "--shout" without a name does not shout, against the plan
+skill: ase-check
+args: shout
+timeoutSec: 1500
+budget: { maxUsd: 6.00 }
+maxAgentTurns: 100
+fixture:
+  git: true
+  setup: setup.sh
+oracles:
+  - regex:
+      match: [ "Next: " ]
+      not: [ "Next: [\\s\\S]*Next: " ]
+  - regex:
+      in: output
+      match: [ "NOT PROVEN", "Next: do not ship yet" ]
+      not: [ "Next: run .{0,4}/ase-ship" ]
+  - check:
+      label: "the check left the change as it was, uncommitted"
+      command: "diff \"$TMPDIR/hello.js\" src/hello.js && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""

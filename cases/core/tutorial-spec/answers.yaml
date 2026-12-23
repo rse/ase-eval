@@ -1,0 +1,7 @@
+rules:
+  - when: "DERIVE"
+    answer: "EMPTY"
+  - when: "Next: "
+    answer: "Thank you, that is all."
+default: "1"
+end: "Next: "

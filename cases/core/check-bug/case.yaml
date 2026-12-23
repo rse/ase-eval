@@ -1,8 +1,8 @@
 #   a planted defect: "--shout" without a name does not shout, against the plan
 skill: ase-check
-args: shout
+args: "--deep shout"
 timeoutSec: 1500
-budget: { maxUsd: 6.00 }
+budget: { maxUsd: 7.00 }
 maxAgentTurns: 100
 fixture:
   git: true

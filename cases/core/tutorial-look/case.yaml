@@ -33,7 +33,7 @@ oracles:
       in: output
       match:
         - "GOTCHAS"
-        - "Next: .*ase-fix"
+        - "Next: .*ase-fix <what>"
         - "Next: .*ase-tasks"
         - "Shouted Greeting"
         - "Next: .*ase-build"

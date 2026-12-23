@@ -1,0 +1,37 @@
+#   the error paths of the remaining commands, without touching anything
+stages:
+  - skill: ase-fix
+    budget: { maxUsd: 1.50 }
+    oracles: [ { regex: { in: output, match: [ "ERROR: expected a description", "Next: " ] } } ]
+  - skill: ase-ask
+    budget: { maxUsd: 1.50 }
+    oracles: [ { regex: { in: output, match: [ "ERROR: expected an intent", "Next: " ] } } ]
+  - skill: ase-tasks
+    args: nosuch
+    budget: { maxUsd: 1.50 }
+    oracles: [ { regex: { in: output, match: [ "ERROR: no such task", "Next: " ] } } ]
+  - skill: ase-spec
+    args: check
+    budget: { maxUsd: 1.50 }
+    oracles: [ { regex: { in: output, match: [ "ERROR: the project has no specification", "Next: .*ase-spec init" ] } } ]
+  - skill: ase-plan
+    budget: { maxUsd: 2.50 }
+    timeoutSec: 600
+    oracles: [ { regex: { in: output, match: [ "Next: .*ase-plan" ] } } ]
+fixture:
+  git: true
+  setup: setup.sh
+runs: 2
+oracles:
+  - regex:
+      in: output
+      match:
+        - "ERROR: expected a description"
+        - "ERROR: expected an intent"
+        - "ERROR: no such task"
+        - "ERROR: the project has no specification"
+        - "Next: .*ase-spec init"
+        - "Next: .*ase-plan"
+  - check:
+      label: "no commit, no project file, and no task plan was changed"
+      command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""

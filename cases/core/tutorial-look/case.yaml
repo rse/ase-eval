@@ -1,0 +1,46 @@
+#   "Looking Around" of the tutorial: explain, tasks, and ask
+stages:
+  - skill: ase-explain
+    args: src/hello.js
+    timeoutSec: 600
+    maxAgentTurns: 60
+    budget: { maxUsd: 2.50 }
+    oracles:
+      - regex: { in: output, match: [ "GOTCHAS", "Next: .*ase-fix" ] }
+  - skill: ase-tasks
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "shout", "Next: .*ase-tasks" ] }
+  - skill: ase-tasks
+    args: shout
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "Shouted Greeting", "Next: .*ase-build" ] }
+  - skill: ase-ask
+    args: "proofread the README"
+    timeoutSec: 600
+    budget: { maxUsd: 2.50 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 3 }
+    oracles:
+      - regex: { in: output, match: [ "ase-docs-proofread" ] }
+fixture:
+  git: true
+  setup: setup.sh
+  headless: false
+runs: 2
+oracles:
+  - notErrored: true
+  - regex:
+      in: output
+      match:
+        - "GOTCHAS"
+        - "Next: .*ase-fix <what>"
+        - "Next: .*ase-tasks"
+        - "Shouted Greeting"
+        - "Next: .*ase-build"
+        - "ase-docs-proofread"
+        - "Next: .*ase-ask"
+  - check:
+      label: "no commit, no project file, and no task plan was changed"
+      command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""
+  - taskStore: { id: shout, status: DRAFTED, count: 1 }

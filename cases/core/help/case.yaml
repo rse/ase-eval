@@ -1,0 +1,30 @@
+#   the manual page of every core command
+skill: ase-plan
+args: "--help"
+timeoutSec: 1500
+budget: { maxUsd: 5.00 }
+maxAgentTurns: 60
+turns: { simulator: scripted, script: answers.yaml, maxTurns: 10 }
+fixture:
+  git: true
+  setup: setup.sh
+  headless: false
+runs: 2
+oracles:
+  - notErrored: true
+  - regex:
+      in: output
+      match:
+        - "ase-plan`? - "
+        - "ase-build`? - "
+        - "ase-check`? - "
+        - "ase-ship`? - "
+        - "ase-fix`? - "
+        - "ase-explain`? - "
+        - "ase-tasks`? - "
+        - "ase-spec`? - "
+        - "ase-ask`? - "
+  - check:
+      label: "no commit, no project file, and no task plan was changed"
+      command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""
+  - taskStore: { count: 0 }

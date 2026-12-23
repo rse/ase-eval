@@ -122,7 +122,7 @@ holds the authoritative schema.
 | `timeoutSec`, `budget.maxUsd` | wall-clock limit and cost budget of one run                                        |
 | `maxAgentTurns`   | cap of the agentic turns of one session, a runaway guard cheaper than dollars for uncached models |
 | `maxToolCalls`    | cap of the tool calls of one session (incl. sub-agents), overriding `$ASE_TEST_MAX_TOOL_CALLS` |
-| `fixture`         | `git` (init and commit the project), `config` (written to `.ase/config.yaml`), `tasks` (task plan files seeded into `.ase/task/`), `lifecycle` (of the seeded store), `files` (a file tree copied into the project), `change` (see below), `setup` (see below), `mcp` (see below) |
+| `fixture`         | `git` (init and commit the project), `config` (written to `.ase/config.yaml`), `tasks` (task plan files seeded into `.ase/task/`), `lifecycle` (of the seeded store), `files` (a file tree copied into the project), `change` (see below), `setup` (see below), `headless` (see "Contract"), `mcp` (see below) |
 | `turns`           | interactive session: `simulator` (`scripted` with `script`, or `llm` with `persona`), `model`, `maxTurns`, and for plan mode `reviewPlan` (the simulated user reviews the plan of each `ExitPlanMode` call: `APPROVE` approves it, any other reply denies it with that feedback) and `untilPlan` (the user is unavailable once a plan is approved: no further free-text turns, and every `AskUserQuestion` gets "No further input -- decide yourself.") |
 | `disallowedTools` | tools the session must not use, e.g. `[ Edit, Write ]`                                         |
 | `permissionMode`  | `plan` starts the session in Claude Code plan mode; its `ExitPlanMode` call is auto-approved (unless `turns.reviewPlan`) and switches to `acceptEdits` (also per stage, see "Staged Cases") |
@@ -196,6 +196,7 @@ review cases live in `cases/review/<name>/` (see `docs/review/README.md`).
 | `timeoutSec`                              | `300`              | wall-clock limit of one session                               |
 | `budget.maxUsd`                           | `2.00`             | per run, see "Budget and Retries"                             |
 | `fixture.lifecycle`                       | `solo`             | lifecycle of the seeded task store                            |
+| `fixture.headless`                        | `true`             | `false` sets `ASE_HEADLESS=false`, so the skills show the dialogs they skip when headless (use it with `turns`) |
 | `fixture.nodeModules`                     | `[]`               | packages of the harness `node_modules/` (incl. their `.bin` entries) symlinked into the project, Git-excluded, e.g. `[ typescript ]` for a fixture declaring but not installing it |
 | `turns.maxTurns`                          | `16`               | *user* turns; the agentic turn cap is 4×, resp. 32 single-shot |
 | `maxAgentTurns`                           | see `turns.maxTurns` | overrides the agentic turn cap (also per stage)             |

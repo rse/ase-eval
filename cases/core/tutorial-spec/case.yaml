@@ -1,0 +1,56 @@
+#   "Starting from a Specification" of the tutorial: init, change, check, and sync
+stages:
+  - skill: ase-spec
+    args: init
+    timeoutSec: 600
+    budget: { maxUsd: 2.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 4 }
+    oracles:
+      - regex: { in: output, match: [ "Next: .*ase-spec" ] }
+      - check: { label: "the specification exists", command: "test $(ls docs/specbook/*.md | wc -l) -ge 30" }
+  - skill: ase-spec
+    args: 'the program greets a person by name with "Hello, <name>!", and greets the world without a name'
+    timeoutSec: 1500
+    maxAgentTurns: 120
+    maxToolCalls: 250
+    budget: { maxUsd: 8.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 6 }
+    oracles:
+      - regex: { in: output, match: [ "Next: .*ase-spec check" ] }
+  - skill: ase-spec
+    args: check
+    timeoutSec: 2400
+    maxAgentTurns: 160
+    maxToolCalls: 300
+    budget: { maxUsd: 12.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 25 }
+  - skill: ase-spec
+    args: sync
+    timeoutSec: 1500
+    maxAgentTurns: 120
+    maxToolCalls: 250
+    budget: { maxUsd: 8.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 6 }
+    oracles:
+      - regex: { in: output, match: [ "Next: .*ase-check" ] }
+fixture:
+  git: true
+  setup: setup.sh
+  headless: false
+oracles:
+  - notErrored: true
+  - regex:
+      in: output
+      match:
+        - "Next: .*ase-spec check"
+        - "Next: .*ase-check"
+  - check:
+      label: "the specification names the greeting and lints without errors"
+      command: "grep -rqi 'Hello, ' docs/specbook && ! ase spec lint 2>&1 | grep -q '\\[ERROR\\]'"
+      timeoutSec: 120
+  - check:
+      label: "the program realizes the specification"
+      command: "test \"$(npm start --silent)\" = 'Hello, World!' && test \"$(npm start --silent -- Ada)\" = 'Hello, Ada!'"
+  - check:
+      label: "nothing was pushed"
+      command: "test \"$(git ls-remote origin | cut -f1 | sort -u)\" = \"$(git rev-parse ase-test-base)\""

@@ -1,0 +1,6 @@
+rules:
+  - when: "How does the request relate"
+    answer: "REFINE"
+  - when: "Next: run `?/ase-build"
+    answer: "/ase:ase-plan --no-grill also accept the short option -s for --shout"
+end: "skill: \\*\\*ase-plan\\*\\*, ▶ status: \\*\\*skill finished"

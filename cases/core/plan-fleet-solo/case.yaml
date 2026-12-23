@@ -1,0 +1,18 @@
+#   "--fleet" without the task lifecycle "enterprise" is refused before anything happens
+skill: ase-plan
+args: "--fleet shout: add an option --shout"
+timeoutSec: 600
+budget: { maxUsd: 1.50 }
+fixture:
+  git: true
+  setup: setup.sh
+runs: 2
+oracles:
+  - regex:
+      match: [ "Next: " ]
+      not: [ "Next: [\\s\\S]*Next: " ]
+  - regex: { in: output, match: [ "ERROR: .*--fleet.* requires", "Next: .*lifecycle enterprise" ] }
+  - taskStore: { count: 0 }
+  - check:
+      label: "no commit, no project file, and no task plan was changed"
+      command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""

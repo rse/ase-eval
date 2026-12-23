@@ -1,0 +1,20 @@
+#   refining an already built, but not shipped task re-opens it
+skill: ase-plan
+args: "--no-grill shout: also accept the short option -s for --shout"
+timeoutSec: 900
+budget: { maxUsd: 4.00 }
+maxAgentTurns: 60
+fixture:
+  git: true
+  setup: setup.sh
+runs: 2
+oracles:
+  - notErrored: true
+  - regex:
+      match: [ "Next: " ]
+      not: [ "Next: [\\s\\S]*Next: " ]
+  - regex: { in: output, match: [ "Next: .*ase-build" ] }
+  - taskStore: { id: shout, status: DRAFTED, count: 1, bodyMatch: "^-   \\[ \\][\\s\\S]*-s\\b" }
+  - check:
+      label: "the built, but uncommitted change is still there"
+      command: "diff \"$TMPDIR/hello.js\" src/hello.js && test \"$(git status --porcelain)\" = ' M src/hello.js'"

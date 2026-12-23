@@ -1,0 +1,28 @@
+#   nothing to check and nothing to ship: a clean working copy
+stages:
+  - skill: ase-check
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "nothing to check", "Next: .*ase-plan" ] }
+  - skill: ase-ship
+    budget: { maxUsd: 1.50 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 3 }
+    oracles:
+      - regex: { in: output, match: [ "nothing to ship", "Next: .*ase-plan" ] }
+fixture:
+  git: true
+  setup: setup.sh
+  headless: false
+runs: 2
+oracles:
+  - notErrored: true
+  - regex:
+      in: output
+      match: [ "nothing to check", "nothing to ship" ]
+      not: [ "REVIEW VERDICT", "with this message" ]
+  - check:
+      label: "no commit, no project file, and no task plan was changed"
+      command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain | grep -v '^?? .ase/$')\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""
+  - check:
+      label: "nothing was pushed"
+      command: "test \"$(git ls-remote origin | cut -f1 | sort -u)\" = \"$(git rev-parse ase-test-base)\""

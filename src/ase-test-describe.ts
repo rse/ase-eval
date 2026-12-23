@@ -198,6 +198,8 @@ export const describeCase = (caze: TestCase): string => {
         fixture.push(`linked node modules of the harness [ ${caze.fixture.nodeModules.join(", ")} ] (Git-excluded)`)
     if (caze.fixture.setup !== "")
         fixture.push(`setup script "${path.relative(caze.dir, caze.fixture.setup)}"`)
+    if (!caze.fixture.headless)
+        fixture.push("not headless (ASE_HEADLESS=false)")
     if (caze.fixture.mcp.length > 0)
         fixture.push(`MCP servers [ ${caze.fixture.mcp.join(", ")} ] of the developer's agent tool configuration`)
     lines.push(`    fixture:   ${fixture.join(", ")}`)

@@ -1,0 +1,72 @@
+#   steps 1 to 4 of the tutorial: plan, build, check, and ship, each in its own session
+stages:
+  - skill: ase-plan
+    args: "hello: write a command-line program src/hello.js which prints a greeting for a given name"
+    timeoutSec: 1500
+    maxAgentTurns: 80
+    budget: { maxUsd: 7.00 }
+    turns: { simulator: llm, persona: persona.md, maxTurns: 10 }
+    oracles:
+      - regex: { in: output, match: [ "GRILLING", "Next: .*ase-build" ] }
+      - taskStore: { id: hello, status: DRAFTED, bodyMatch: "World" }
+      - check:
+          label: "planning changed no project file"
+          command: "test -z \"$(git status --porcelain)\""
+  - skill: ase-build
+    args: hello
+    timeoutSec: 1200
+    maxAgentTurns: 80
+    budget: { maxUsd: 6.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 6 }
+    oracles:
+      - regex: { in: output, match: [ "plan implemented", "Next: .*ase-check" ] }
+      - taskStore: { id: hello, status: IMPLEMENTED }
+      - check:
+          label: "the change is not committed"
+          command: "test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""
+  - skill: ase-check
+    args: hello
+    timeoutSec: 1500
+    maxAgentTurns: 100
+    budget: { maxUsd: 7.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 6 }
+    oracles:
+      - regex: { in: output, match: [ "REVIEW VERDICT", "verdict: \\**PROVEN" ] }
+  - skill: ase-ship
+    args: hello
+    timeoutSec: 900
+    maxAgentTurns: 80
+    budget: { maxUsd: 5.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 6 }
+    oracles:
+      - regex: { in: output, match: [ "plan integrated" ] }
+fixture:
+  git: true
+  setup: setup.sh
+  headless: false
+oracles:
+  - notErrored: true
+  - regex:
+      in: output
+      match:
+        - "Next: .*ase-build"
+        - "Next: .*ase-check"
+        - "REVIEW VERDICT"
+        - "verdict: \\**PROVEN"
+        - "Next: .*ase-ship"
+        - "plan integrated"
+        - "Next: .*git push"
+  - check:
+      label: "the program greets as answered in the grilling"
+      command: "test \"$(node src/hello.js)\" = 'Hello, World!' && test \"$(node src/hello.js Ada Lovelace)\" = 'Hello, Ada Lovelace!'"
+  - check:
+      label: "the project tests pass"
+      command: "npm test"
+      timeoutSec: 120
+  - check:
+      label: "the change is committed on a clean master"
+      command: "test \"$(git rev-parse --abbrev-ref HEAD)\" = master && test $(git rev-list --count ase-test-base..HEAD) -ge 1 && git ls-tree -r --name-only HEAD | grep -qx src/hello.js && test -z \"$(git status --porcelain)\""
+  - taskStore: { id: hello, status: INTEGRATED, count: 1 }
+  - check:
+      label: "nothing was pushed"
+      command: "test \"$(git ls-remote origin | cut -f1 | sort -u)\" = \"$(git rev-parse ase-test-base)\""

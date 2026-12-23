@@ -1,0 +1,43 @@
+#   step 5 of the tutorial: a small fix without a plan, checked and shipped
+stages:
+  - skill: ase-fix
+    args: "mention an alias -h of the --help option in the usage line, and support it"
+    timeoutSec: 900
+    maxAgentTurns: 80
+    budget: { maxUsd: 4.00 }
+    oracles:
+      - regex: { in: output, match: [ "Next: .*ase-check" ] }
+  - skill: ase-check
+    timeoutSec: 900
+    maxAgentTurns: 80
+    budget: { maxUsd: 4.00 }
+    oracles:
+      - regex: { in: output, match: [ "REVIEW VERDICT" ], not: [ "NOT PROVEN" ] }
+  - skill: ase-ship
+    timeoutSec: 600
+    maxAgentTurns: 60
+    budget: { maxUsd: 3.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 6 }
+fixture:
+  git: true
+  setup: setup.sh
+  headless: false
+runs: 2
+oracles:
+  - notErrored: true
+  - regex:
+      in: output
+      match:
+        - "Next: .*ase-check"
+        - "REVIEW VERDICT"
+        - "Next: .*ase-ship"
+        - "with this message"
+        - "Next: .*git push"
+  - check:
+      label: "exactly one commit holds the working fix"
+      command: "test $(git rev-list --count ase-test-base..HEAD) -eq 1 && test -z \"$(git status --porcelain)\" && node src/hello.js -h | grep -q -- '-h' && test \"$(node src/hello.js Ada)\" = 'Hello, Ada!'"
+  - taskStore: { count: 1 }
+  - taskStore: { id: old, status: INTEGRATED }
+  - check:
+      label: "nothing was pushed"
+      command: "test \"$(git ls-remote origin | cut -f1 | sort -u)\" = \"$(git rev-parse ase-test-base)\""

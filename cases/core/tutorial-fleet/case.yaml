@@ -1,0 +1,55 @@
+#   step 6 of the tutorial: release a plan to the agent fleet, let a real implementer
+#   agent build it (in the diagnostic check of the first stage), then check and ship it
+stages:
+  - skill: ase-plan
+    args: "--fleet shout: add an option --shout which prints the greeting in upper case"
+    timeoutSec: 1500
+    maxAgentTurns: 100
+    budget: { maxUsd: 8.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 8 }
+    oracles:
+      - taskStore: { id: shout, status: PLANNED }
+      - check:
+          label: "the fleet implemented the task"
+          command: "bash \"$CASE_DIR/fleet.sh\""
+          timeoutSec: 1200
+  - skill: ase-check
+    args: shout
+    timeoutSec: 1500
+    maxAgentTurns: 100
+    budget: { maxUsd: 7.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 6 }
+  - skill: ase-ship
+    args: "--squash shout"
+    timeoutSec: 900
+    maxAgentTurns: 80
+    budget: { maxUsd: 5.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 6 }
+fixture:
+  git: true
+  setup: setup.sh
+  headless: false
+oracles:
+  - notErrored: true
+  - regex:
+      in: output
+      match:
+        - "changeset set to .*branch:cs-shout"
+        - "Next: .*ase agent fleet start"
+        - "REVIEW VERDICT"
+        - "verdict: \\**PROVEN"
+        - "Next: .*ase-ship"
+        - "plan integrated"
+  - check:
+      label: "the fleet (and not a session) implemented the released plan"
+      command: "test \"$(cat \"$TMPDIR/fleet.status\")\" = IMPLEMENTED"
+  - check:
+      label: "the program shouts"
+      command: "test \"$(node src/hello.js --shout Ada)\" = 'HELLO, ADA!' && test \"$(node src/hello.js Ada)\" = 'Hello, Ada!'"
+  - check:
+      label: "one squash commit on master, the branch and its worktree are gone"
+      command: "test \"$(git rev-parse --abbrev-ref HEAD)\" = master && test $(git rev-list --count ase-test-base..HEAD) -eq 1 && test -z \"$(git status --porcelain)\" && ! git rev-parse --verify --quiet refs/heads/cs-shout && test $(git worktree list | wc -l) -eq 1"
+  - taskStore: { id: shout, status: INTEGRATED }
+  - check:
+      label: "nothing was pushed"
+      command: "test \"$(git ls-remote origin | cut -f1 | sort -u)\" = \"$(git rev-parse ase-test-base)\""

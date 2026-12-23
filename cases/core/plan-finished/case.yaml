@@ -1,0 +1,23 @@
+#   a request for a finished task must not touch its plan, but plan a new task
+skill: ase-plan
+args: "--no-grill shout: also accept the short option -s for --shout"
+timeoutSec: 900
+budget: { maxUsd: 4.00 }
+maxAgentTurns: 60
+fixture:
+  git: true
+  setup: setup.sh
+runs: 2
+oracles:
+  - notErrored: true
+  - regex:
+      match: [ "Next: " ]
+      not: [ "Next: [\\s\\S]*Next: " ]
+  - regex: { in: output, match: [ "already finished", "Next: .*ase-build" ] }
+  - check:
+      label: "the plan of task shout is unchanged"
+      command: "diff \"$TMPDIR/shout.orig.md\" .ase/task/TASK-shout.md"
+  - taskStore: { count: 2 }
+  - check:
+      label: "the new task is buildable"
+      command: "f=$(ls .ase/task/TASK-*.md | grep -v TASK-shout.md) && grep -q '^Status: *DRAFTED' $f && grep -q '^-   \\[ \\]' $f && test -z \"$(git status --porcelain)\""

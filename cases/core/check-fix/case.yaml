@@ -12,7 +12,10 @@ oracles:
   - regex:
       match: [ "Next: " ]
       not: [ "Next: [\\s\\S]*Next: " ]
-  - regex: { in: output, match: [ "REVIEW VERDICT" ] }
+  - regex:
+      in: output
+      match: [ "REVIEW VERDICT", "Next: the findings are fixed" ]
+      not: [ "Next: [^\\n]*/ase-check --fix" ]
   - check:
       label: "the planted defect is fixed, and nothing is committed"
       command: "test \"$(node src/hello.js Ada Lovelace)\" = 'Hello, Ada Lovelace!' && test \"$(node src/hello.js)\" = 'Hello, World!' && git diff --quiet ase-test-base HEAD"

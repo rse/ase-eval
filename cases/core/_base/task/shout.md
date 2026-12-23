@@ -22,7 +22,7 @@ Changeset: @CHANGESET@
     arguments before the name is determined, and applies `toUpperCase()`
     to the finished greeting. The usage line of `--help` names `[--shout]`.
 
--   [ ] TST: **Tests**: `test/hello.test.js` gets one test for `--shout`
+-   [ ] IMP: **Tests**: `test/hello.test.js` gets one test for `--shout`
     with a name and one without a name.
 
 ##  VERIFICATION (WHEN)

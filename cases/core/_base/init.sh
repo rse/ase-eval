@@ -42,3 +42,20 @@ task () {
     ase task save --create "$id" < "$TMPDIR/plan.md" > /dev/null
     cp ".ase/task/TASK-$id.md" "$TMPDIR/$id.orig.md"
 }
+
+#   implement the task plan "shout.md" ("good"), or with the defect that a
+#   defaulted name is not shouted ("bug")
+shout () {
+    SHOUT_IF="$([[ "$1" == bug ]] && echo ' && name !== ""' || true)" python3 - <<'PY'
+import os
+p = "src/hello.js"
+s = open(p).read()
+s = s.replace('arg !== "--help")', '![ "--help", "--shout" ].includes(arg))')
+s = s.replace('[<name>...]', '[--shout] [<name>...]')
+s = s.replace('args.join(" ").trim()', 'args.filter((arg) => arg !== "--shout").join(" ").trim()')
+s = s.replace('console.log(`Hello, ${name !== "" ? name : "World"}!`)',
+    'const greeting = `Hello, ${name !== "" ? name : "World"}!`\n'
+    '    console.log(args.includes("--shout")' + os.environ["SHOUT_IF"] + ' ? greeting.toUpperCase() : greeting)')
+open(p, "w").write(s)
+PY
+}

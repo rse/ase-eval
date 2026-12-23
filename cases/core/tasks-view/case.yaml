@@ -1,0 +1,18 @@
+#   switching to a task shows its plan completely
+skill: ase-tasks
+args: shout
+budget: { maxUsd: 1.50 }
+fixture:
+  git: true
+  setup: setup.sh
+runs: 2
+oracles:
+  - notErrored: true
+  - regex:
+      match: [ "Next: .*ase-build" ]
+      not:
+        - "Next: [\\s\\S]*Next: "
+        - "Next: [^\\n]*\\n\\s*(?!\\s|⧉[^\\n]*skill finished)\\S"
+        - "Next: [^\\n]*\\n\\s*⧉[^\\n]*skill finished[^\\n]*\\n\\s*\\S"
+  - regex: { in: output, match: [ "Shouted Greeting", "SPECIFICATION", "VERIFICATION" ] }
+  - taskStore: { id: shout, status: DRAFTED, count: 1 }

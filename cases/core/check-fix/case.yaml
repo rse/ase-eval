@@ -12,10 +12,13 @@ oracles:
   - notErrored: true
   - regex:
       match: [ "Next: " ]
-      not: [ "Next: [\\s\\S]*Next: " ]
+      not:
+        - "Next: [\\s\\S]*Next: "
+        - "Next: [^\\n]*\\n\\s*(?!\\s|⧉[^\\n]*skill finished)\\S"
+        - "Next: [^\\n]*\\n\\s*⧉[^\\n]*skill finished[^\\n]*\\n\\s*\\S"
   - regex:
       in: output
-      match: [ "REVIEW VERDICT", "Next: the findings are fixed" ]
+      match: [ "REVIEW VERDICT", "CHECK VERDICT\\W+SHIP", "Next: the findings are fixed" ]
       not: [ "Next: [^\\n]*/ase-check --fix" ]
   - check:
       label: "the planted defect is fixed, and nothing is committed"

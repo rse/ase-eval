@@ -11,6 +11,11 @@ fixture:
 runs: 2
 oracles:
   - notErrored: true
+  - regex:
+      not:
+        - "Next: [\\s\\S]*Next: "
+        - "Next: [^\\n]*\\n\\s*(?!\\s|⧉[^\\n]*skill finished)\\S"
+        - "Next: [^\\n]*\\n\\s*⧉[^\\n]*skill finished[^\\n]*\\n\\s*\\S"
   - regex: { in: output, match: [ "with this message", "nothing was committed" ] }
   - check:
       label: "no commit, and the index is as before"

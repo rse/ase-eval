@@ -11,10 +11,13 @@ runs: 2
 oracles:
   - regex:
       match: [ "Next: " ]
-      not: [ "Next: [\\s\\S]*Next: " ]
+      not:
+        - "Next: [\\s\\S]*Next: "
+        - "Next: [^\\n]*\\n\\s*(?!\\s|⧉[^\\n]*skill finished)\\S"
+        - "Next: [^\\n]*\\n\\s*⧉[^\\n]*skill finished[^\\n]*\\n\\s*\\S"
   - regex:
       in: output
-      match: [ "REVIEW VERDICT\\W+REJECT", "NOT PROVEN", "Next: do not ship yet" ]
+      match: [ "REVIEW VERDICT", "CHECK VERDICT\\W+DO NOT SHIP", "NOT PROVEN", "Next: do not ship yet" ]
       not: [ "Next: run .{0,4}/ase-ship" ]
   - check:
       label: "the check left the change as it was, uncommitted"

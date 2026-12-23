@@ -12,6 +12,11 @@ fixture:
 runs: 2
 oracles:
   - notErrored: true
+  - regex:
+      not:
+        - "Next: [\\s\\S]*Next: "
+        - "Next: [^\\n]*\\n\\s*(?!\\s|⧉[^\\n]*skill finished)\\S"
+        - "Next: [^\\n]*\\n\\s*⧉[^\\n]*skill finished[^\\n]*\\n\\s*\\S"
   - regex: { in: output, match: [ "How does the request relate to the current task", "Next: .*ase-build" ] }
   - taskStore: { id: shout, status: DRAFTED, count: 1, bodyMatch: "-s\\b" }
   - regex: { in: file, file: .ase/task/TASK-shout.md, match: [ "HELLO, ADA!" ] }

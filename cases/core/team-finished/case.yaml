@@ -1,0 +1,27 @@
+#   a built task is final under the lifecycle "team": it is neither built again nor changed
+stages:
+  - skill: ase-build
+    args: shout
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "ERROR: task is already finished", "Next: .*ase-plan" ] }
+  - skill: ase-plan
+    args: "--no-grill shout: also accept the short option -s for --shout"
+    timeoutSec: 900
+    maxAgentTurns: 60
+    budget: { maxUsd: 4.00 }
+    oracles:
+      - regex: { in: output, match: [ "already finished", "Next: .*ase-build" ] }
+fixture:
+  git: true
+  setup: setup.sh
+runs: 2
+oracles:
+  - regex: { in: output, match: [ "ERROR: task is already finished[\\s\\S]*already finished -- planning new task", "Next: .*ase-build" ] }
+  - check:
+      label: "the plan of task shout is unchanged"
+      command: "diff \"$TMPDIR/shout.orig.md\" .ase/task/TASK-shout.md"
+  - taskStore: { count: 2 }
+  - check:
+      label: "the new task is buildable"
+      command: "f=$(ls .ase/task/TASK-*.md | grep -v TASK-shout.md) && grep -q '^Status: *PLANNING' $f && grep -q '^-   \\[ \\]' $f && test -z \"$(git status --porcelain)\""

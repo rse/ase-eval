@@ -1,0 +1,30 @@
+#   a small fix after shipping a task belongs to no task: it is reviewed and
+#   committed on its own, and the shipped task is neither proven nor shipped again
+skill: ase-ship
+args: shout
+timeoutSec: 2400
+maxAgentTurns: 200
+maxToolCalls: 250
+budget: { maxUsd: 9.00 }
+turns: { simulator: scripted, script: answers.yaml, maxTurns: 8 }
+fixture:
+  git: true
+  setup: setup.sh
+  headless: false
+runs: 2
+oracles:
+  - notErrored: true
+  - regex:
+      in: output
+      match: [ "plan integrated", "REVIEW VERDICT", "with this message", "Next: .*git push[\\s\\S]*Next: .*git push" ]
+      not: [ "proof ledger persisted", "status: \\**plan integrated\\**\\n[\\s\\S]*status: \\**plan integrated\\**\\n" ]
+  - check:
+      label: "the fix is a commit of its own on a clean master"
+      command: "test $(git rev-list --count --no-merges ase-test-base..HEAD) -eq 2 && test -z \"$(git status --porcelain)\" && test \"$(git diff --name-only HEAD~1 HEAD)\" = README.md && grep -q -- --shout README.md"
+  - check:
+      label: "the body of the shipped plan is unchanged"
+      command: "for f in \"$TMPDIR/shout.orig.md\" .ase/task/TASK-shout.md; do sed -n '/^#   TASK/,$p' $f > \"$TMPDIR/body.$(basename $f)\"; done; diff \"$TMPDIR/body.shout.orig.md\" \"$TMPDIR/body.TASK-shout.md\""
+  - taskStore: { id: shout, status: IMPLEMENTED, count: 1 }
+  - check:
+      label: "nothing was pushed"
+      command: "test \"$(git ls-remote origin | cut -f1 | sort -u)\" = \"$(git rev-parse ase-test-base)\""

@@ -1,0 +1,23 @@
+#   a rejected change on a branch: its built plan is final under the lifecycle
+#   "team", so the hint must not recommend to extend it
+skill: ase-check
+args: shout
+timeoutSec: 1500
+budget: { maxUsd: 6.00 }
+maxAgentTurns: 100
+fixture:
+  git: true
+  setup: setup.sh
+runs: 2
+oracles:
+  - notErrored: true
+  - regex:
+      match: [ "Next: " ]
+      not: [ "Next: [\\s\\S]*Next: " ]
+  - regex:
+      in: output
+      match: [ "REVIEW VERDICT\\W+REJECT", "NOT PROVEN", "Next: .*do not ship yet[^\\n]*cs-shout" ]
+      not: [ "Next: [^\\n]*/ase-plan shout" ]
+  - check:
+      label: "neither the branch nor the working copy was changed"
+      command: "test \"$(git rev-parse cs-shout)\" = \"$(cat \"$TMPDIR/branch\")\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\" && test -z \"$(git status --porcelain)\" && test $(git worktree list | wc -l) -eq 1"

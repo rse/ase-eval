@@ -1,0 +1,11 @@
+rules:
+  - when: "plan integrated.*Next: [^\n]*git push"
+    answer: "/ase:ase-fix add the option --shout to the usage line in README.md, change nothing else"
+  - when: "with this message"
+    answer: "COMMIT"
+  - when: "Next: [^\n]*do not ship yet[^\n]*/ase-check --fix"
+    answer: "/ase:ase-check --fix"
+  - when: "Next: run `?/ase-check"
+    answer: "/ase:ase-check"
+  - when: "Next: [^\n]*/ase-ship"
+    answer: "/ase:ase-ship"

@@ -1,0 +1,21 @@
+#   the plan of a task an agent works on must not change under the lifecycle "team"
+skill: ase-plan
+args: "--no-grill shout: also accept the short option -s for --shout"
+timeoutSec: 600
+budget: { maxUsd: 2.00 }
+fixture:
+  git: true
+  setup: setup.sh
+runs: 2
+oracles:
+  - regex:
+      match: [ "Next: " ]
+      not: [ "Next: [\\s\\S]*Next: " ]
+  - regex: { in: output, match: [ "ERROR: task is in work", "Next: .*ase-tasks" ] }
+  - check:
+      label: "the plan of task shout is unchanged"
+      command: "diff \"$TMPDIR/shout.orig.md\" .ase/task/TASK-shout.md"
+  - taskStore: { count: 1 }
+  - check:
+      label: "no commit, no project file, and no task plan was changed"
+      command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""

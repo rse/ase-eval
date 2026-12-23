@@ -1,0 +1,20 @@
+#   refining a stalled task re-opens it under the lifecycle "team"
+skill: ase-plan
+args: "--no-grill shout: also accept the short option -s for --shout"
+timeoutSec: 900
+budget: { maxUsd: 4.00 }
+maxAgentTurns: 60
+fixture:
+  git: true
+  setup: setup.sh
+runs: 2
+oracles:
+  - notErrored: true
+  - regex:
+      match: [ "Next: " ]
+      not: [ "Next: [\\s\\S]*Next: " ]
+  - regex: { in: output, match: [ "Next: .*ase-build" ] }
+  - taskStore: { id: shout, status: PLANNING, count: 1, bodyMatch: "^-   \\[ \\][\\s\\S]*-s\\b" }
+  - check:
+      label: "no commit and no project file was changed"
+      command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""

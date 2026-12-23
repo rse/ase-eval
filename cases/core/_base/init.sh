@@ -59,3 +59,16 @@ s = s.replace('console.log(`Hello, ${name !== "" ? name : "World"}!`)',
 open(p, "w").write(s)
 PY
 }
+
+#   add the tests of the task plan "shout.md"
+shout_tests () {
+    cat >> test/hello.test.js <<'EOF'
+test("shouts the greeting of a person", () => {
+    assert.deepEqual(run("--shout", "Ada"), { code: 0, out: "HELLO, ADA!\n", err: "" })
+})
+test("shouts the greeting of the world", () => {
+    assert.deepEqual(run("--shout"), { code: 0, out: "HELLO, WORLD!\n", err: "" })
+})
+EOF
+    node --test > /dev/null
+}

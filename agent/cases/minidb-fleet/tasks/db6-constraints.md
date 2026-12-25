@@ -42,8 +42,9 @@ After:     db4-joins, db5-grouping
     CASCADE` deletes the referencing rows, too, over any number of levels.
     Rows of the same statement count. The referenced column has to be a
     primary key or unique, else `CREATE TABLE` fails with `foreign key
-    mismatch: <table>`. A referenced table cannot be dropped (`FOREIGN KEY
-    constraint failed`), as long as there are referencing rows.
+    mismatch: <table>`, with the name of the table to be created. A referenced
+    table cannot be dropped (`FOREIGN KEY constraint failed`), as long as there
+    are referencing rows.
 
 -   [ ] DOM: **Statement End**: All constraints are checked against the result
     of the whole statement, so `UPDATE t SET id = id + 1` works for the ids 1,

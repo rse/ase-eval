@@ -119,7 +119,8 @@ class TestDb3Random(RandomCase):
         q = self.fill(3)
         q.level = 3
         for _ in range(400):
-            keys = ", ".join(q.expr(q.r.choice("nsb"), COLS("p"), 2) + q.r.choice([ "", " DESC", " ASC" ]) for _ in range(2))
+            #   within a function, as SQLite folds a term like "x AND 0" into the number of a column
+            keys = ", ".join(f"COALESCE({q.expr(q.r.choice('nsb'), COLS('p'), 2)}, NULL)" + q.r.choice([ "", " DESC", " ASC" ]) for _ in range(2))
             full = "i, k, r, s, u"
             self.same(f"SELECT {full} FROM p WHERE {q.expr('b', COLS('p'), 4)} ORDER BY {keys}, {full}" + q.r.choice([ "", " LIMIT 5", " LIMIT 4 OFFSET 3" ]), True)
 

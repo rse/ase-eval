@@ -181,7 +181,7 @@ as `PLANNED`.
     `$PATH`
 -   agent tool credentials, passed into the sandbox as exactly one of:
     `ANTHROPIC_API_KEY`, else `CLAUDE_CODE_OAUTH_TOKEN`, else (for
-    `--tool claude` only) a copy of `~/.claude/.credentials.json` from a
+    `--tool claude` only) a link to `~/.claude/.credentials.json` from a
     regular login. For `codex` and `copilot`, `OPENAI_API_KEY`,
     `CODEX_API_KEY`, `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, and
     `GITHUB_TOKEN` are passed through. `ANTHROPIC_BASE_URL`,
@@ -212,6 +212,12 @@ Options of `ase-agent-test.mts`:
 | `--keep`, `--keep-failed`       | keep the sandbox always, resp. unless the run passed                  |                  |
 | `--suite-only <dir>`            | only run the suite against an existing project directory (after the full preflight), no sandbox, no agents | |
 | `--dry-run`                     | everything except the agents                                          |                  |
+| `--agents builtin\|lean`        | the built-in agents, or the lean ones of `../.ase/agents/`            | `builtin`        |
+| `--no-merge`                    | without the integrator, so the task has to end in `QUALIFIED`         |                  |
+| `--model <model>`               | the model of all agents                                               | the one of the agent tool |
+| `--outcome done\|question`      | the expected end: finished, or parked with a question to the user     | the one of `case.json`, else `done` |
+| `--fake <scenario>`             | use the token-free stand-in `fake/claude` as the agent tool (`fibonacci-fleet` only) | |
+| `--label <text>`                | a label in `result.json`, to group the runs of a comparison           |                  |
 | `-h`, `--help`                  | usage                                                                 |                  |
 
 The wrappers:
@@ -244,6 +250,21 @@ A case is a directory `cases/<name>/` with:
 |--------------------|------------|----------------|-------|----------------|
 | `wordcount-python` | `pipeline` | `wordcount.py` | 12    | $1.69          |
 | `fibonacci-fleet`  | `fleet`    | `fibonacci.py` | 13    | $1.72          |
+| `expenses-fleet`   | `fleet`    | `expenses.py`  | 32    | see [`REPORT-LEAN-FLEET.md`](../REPORT-LEAN-FLEET.md) |
+| `defect-fleet`     | `fleet`    | `expenses.py`  | 32    | see there      |
+| `impossible-fleet` | `fleet`    | (none)         | (none) | see there     |
+
+The last three run only if given by `--case`, as they are made for comparing
+the built-in with the lean agents. For them, a case directory can also hold
+`tree/` (the initial project) and `seed/` (an already implemented change set
+on the branch of the task).
+
+Two more scripts test the lean agents:
+
+-   `./run_agent_fake_test.sh`: their control flow (retry, conflict, and all
+    ways to a question), without any tokens, in about 15 seconds
+-   `./run_agent_handoff_test.sh [<ase-root>]`: the complete way of the user,
+    from `/ase-plan --fleet` to `QUALIFIED`
 
 To check a test suite itself without any agent, run it against a
 reference implementation:

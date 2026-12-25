@@ -25,9 +25,10 @@ const aseBin      = path.join(repoRoot, "tool", "bin", "ase")
 
 /*  the configuration of a case ("case.json"): the id of its task fixture, the program
     the agents have to produce, and how the agents run ("pipeline": one agent after the
-    other in the foreground, "fleet": all agents together via "ase agent fleet")  */
-interface CaseConfig { task: string, program: string, runner: "pipeline" | "fleet", outcome: "done" | "question" }
-let caseCfg: CaseConfig = { task: "", program: "", runner: "pipeline", outcome: "done" }
+    other in the foreground, "fleet": all agents together via "ase agent fleet", "backlog":
+    a fleet on the several dependent tasks "tasks" of the directory "tasks/", in merge order)  */
+interface CaseConfig { task: string, tasks: string[], program: string, runner: "pipeline" | "fleet" | "backlog", outcome: "done" | "question" }
+let caseCfg: CaseConfig = { task: "", tasks: [], program: "", runner: "pipeline", outcome: "done" }
 
 /*  an agent of the pipeline, with the status it claims a task in, the
     status it has to leave the task in, and its fleet options  */
@@ -160,9 +161,9 @@ const preflight = async (): Promise<string[]> => {
     const [ major, minor ] = process.versions.node.split(".").map(Number)
     if (major < 22 || (major === 22 && minor < 22))
         throw new InfraError(`Node >= 22.22 required, found ${process.versions.node}`)
-    if (!fs.existsSync(path.join(caseDir, "task.md")) || !fs.existsSync(path.join(caseDir, "suite"))
+    if (!(fs.existsSync(path.join(caseDir, "task.md")) || fs.existsSync(path.join(caseDir, "tasks"))) || !fs.existsSync(path.join(caseDir, "suite"))
         || !fs.existsSync(path.join(caseDir, "case.json")))
-        throw new InfraError(`case "${opts.case}" not found or incomplete (needs "case.json", "task.md", and "suite/")`)
+        throw new InfraError(`case "${opts.case}" not found or incomplete (needs "case.json", "task.md" or "tasks/", and "suite/")`)
     let cfg: Partial<CaseConfig>
     try {
         cfg = JSON.parse(await fs.promises.readFile(path.join(caseDir, "case.json"), "utf8")) as Partial<CaseConfig>
@@ -170,12 +171,13 @@ const preflight = async (): Promise<string[]> => {
     catch (err) {
         throw new InfraError(`case "${opts.case}": invalid "case.json": ${err instanceof Error ? err.message : String(err)}`)
     }
-    if (typeof cfg.task !== "string" || !/^[a-z][a-z0-9-]*$/.test(cfg.task)
+    const tasks = cfg.runner === "backlog" ? cfg.tasks ?? [] : [ cfg.task ?? "" ]
+    if (tasks.length === 0 || !tasks.every((task) => /^[a-z][a-z0-9-]*$/.test(task))
         || typeof cfg.program !== "string" || cfg.program === ""
-        || (cfg.runner !== "pipeline" && cfg.runner !== "fleet"))
-        throw new InfraError(`case "${opts.case}": "case.json" needs "task" (id), "program" (file), ` +
-            "and \"runner\" (\"pipeline\" or \"fleet\")")
-    caseCfg = { task: cfg.task, program: cfg.program, runner: cfg.runner, outcome: opts.outcome === "question" ? "question" : cfg.outcome ?? "done" }
+        || (cfg.runner !== "pipeline" && cfg.runner !== "fleet" && cfg.runner !== "backlog"))
+        throw new InfraError(`case "${opts.case}": "case.json" needs "task" (id) or "tasks" (ids), "program" (file), ` +
+            "and \"runner\" (\"pipeline\", \"fleet\", or \"backlog\")")
+    caseCfg = { task: tasks[0], tasks, program: cfg.program, runner: cfg.runner, outcome: opts.outcome === "question" ? "question" : cfg.outcome ?? "done" }
 
     /*  the agents: without the merging, the task has to end in "QUALIFIED"  */
     if (!Object.hasOwn(pipelines, opts.agents))
@@ -272,9 +274,9 @@ const git = (sb: Sandbox, args: string[]) =>
     exec("git", args, { cwd: sb.project, env: sb.env, timeout: 60 * 1000 })
 
 /*  the current status and tags of the task  */
-const taskState = async (sb: Sandbox): Promise<{ status: string, tags: string }> => {
-    const status = (await ase(sb, [ "task", "status", `${caseCfg.task}:` ])).stdout.trim()
-    const plan   = (await ase(sb, [ "task", "load", caseCfg.task ])).stdout
+const taskState = async (sb: Sandbox, task = caseCfg.task): Promise<{ status: string, tags: string }> => {
+    const status = (await ase(sb, [ "task", "status", `${task}:` ])).stdout.trim()
+    const plan   = (await ase(sb, [ "task", "load", task ])).stdout
     const tags   = /^Tags:\s*(.*)$/m.exec(plan)?.[1]?.trim() ?? ""
     return { status, tags }
 }
@@ -304,14 +306,15 @@ const suiteCount = async (python: string[]): Promise<number> => {
 /*  run the test suite against the program in a project directory, where it passes
     only if every discovered test ran and passed (no failures, errors, or skips)  */
 const suiteRun = async (python: string[], expected: number, project: string,
-    env: Record<string, string>, logFile: string): Promise<Suite> => {
-    const s = await exec(python[0], [ ...python.slice(1), "-m", "unittest", "discover",
-        "-s", path.join(caseDir, "suite"), "-v" ], {
-        cwd: project, env: { ...env, AGENT_TEST_PROJECT: project, PYTHONDONTWRITEBYTECODE: "1" }, timeout: 5 * 60 * 1000 })
+    env: Record<string, string>, logFile: string, names: string[] = []): Promise<Suite> => {
+    const s = await exec(python[0], [ ...python.slice(1), "-m", "unittest",
+        ...(names.length > 0 ? names : [ "discover", "-s", path.join(caseDir, "suite") ]), "-v" ], {
+        cwd: names.length > 0 ? path.join(caseDir, "suite") : project,
+        env: { ...env, AGENT_TEST_PROJECT: project, PYTHONDONTWRITEBYTECODE: "1" }, timeout: 30 * 60 * 1000 })
     const text = (s.stdout + s.stderr).replace(/\r\n/g, "\n")
     await fs.promises.writeFile(logFile, text, "utf8")
-    const tests = [ ...text.matchAll(/^(test\w*) \(.*?\)(?:\n.*?)? \.\.\. (ok|FAIL|ERROR|skipped|expected failure|unexpected success)\b/gm) ]
-        .map((m) => ({ name: m[1], outcome: m[2] }))
+    const tests = [ ...text.matchAll(/^(test\w*) \((.*?)\)(?:\n.*?)? \.\.\. (ok|FAIL|ERROR|skipped|expected failure|unexpected success)\b/gm) ]
+        .map((m) => ({ name: names.length > 0 ? m[2] : m[1], outcome: m[3] }))
     const ran      = Number(/^Ran (\d+) tests?/m.exec(text)?.[1] ?? 0)
     const failures = Number(/failures=(\d+)/.exec(text)?.[1] ?? 0)
     const errors   = Number(/errors=(\d+)/.exec(text)?.[1] ?? 0)
@@ -334,8 +337,14 @@ interface Result {
     case: string, tool: string, verdict: "PASS" | "FAIL" | "ERROR", failure: string,
     steps: Step[], suite: Suite | null, checks: { name: string, pass: boolean, detail: string }[],
     costUsd: number, durationMs: number, results: string, sandbox: string,
-    agents: string, model: string, label: string, merge: boolean, workMs: number, trail: string[], retries: number
+    agents: string, model: string, label: string, merge: boolean, workMs: number, trail: string[], retries: number,
+    tasks: TaskResult[], regressions: string[]
 }
+
+/*  the outcome of one task of a backlog: its effort per agent, its final status, its merge commit,
+    and the suite tests of all tasks merged so far, run on the state right after its merge  */
+interface TaskResult { task: string, status: string, tags: string, claimedMs: number, doneMs: number, retries: number, questions: number,
+    agents: Record<string, Usage & { costUsd: number }>, costUsd: number, commit: string, lines: number, merged: string[], suite: Suite | null }
 
 /*  the usage of the agent tool sessions of an agent, by its log lines  */
 interface Usage { sessions: number, turns: number, tokens: number, agentSec: number }
@@ -345,6 +354,30 @@ const usageOf = (agent: string): Usage => {
         usages.set(agent, { sessions: 0, turns: 0, tokens: 0, agentSec: 0 })
     return usages.get(agent)!
 }
+
+/*  account a log line of an agent for the task of a backlog it belongs to  */
+const accountTask = (agent: string, line: string, turns: RegExpExecArray | null, used: RegExpExecArray | null,
+    claim: RegExpExecArray | null, result: Result): void => {
+    const task = result.tasks.find((task) => line.includes(`]: ${task.task}: `))
+    if (task === undefined || (turns === null && used === null && claim === null))
+        return
+    const usage = task.agents[agent] ??= { sessions: 0, turns: 0, tokens: 0, agentSec: 0, costUsd: 0 }
+    usage.turns += Number(turns?.[1] ?? 0)
+    if (used !== null) {
+        usage.sessions++
+        usage.agentSec += Number(used[1])
+        usage.tokens   += Number(used[2]) || 0
+        usage.costUsd  += lineCost(line)
+        task.costUsd   += lineCost(line)
+    }
+    if (claim?.[1] === "PLANNED") {
+        if (task.claimedMs === 0)
+            task.claimedMs = Date.now() - fleetStarted
+        else
+            task.retries++
+    }
+}
+let fleetStarted = 0
 
 /*  account a log line of an agent: its usage, and the claims as the status trail of the task  */
 const account = (agent: string, line: string, result: Result): void => {
@@ -359,6 +392,7 @@ const account = (agent: string, line: string, result: Result): void => {
         usage.tokens   += Number(used[2]) || 0
     }
     const claim = /: claimed task \(status "([A-Z]+)" → "([A-Z]+)"\)/.exec(line)
+    accountTask(agent, line, turns, used, claim, result)
     if (claim !== null) {
         if (claim[1] === "PLANNED" && result.trail.includes("QUALIFYING"))
             result.retries++
@@ -456,6 +490,47 @@ const relayAgents = async (sb: Sandbox): Promise<string[] | null> => {
     }
 }
 
+/*  the predecessors of a task of a backlog  */
+const taskAfter = (task: string): string[] =>
+    /^After:\s*\[(.*)\]/m.exec(fs.readFileSync(path.join(caseDir, "tasks", `${task}.md`), "utf8"))?.[1]
+        .split(",").map((id) => id.trim()).filter((id) => id !== "") ?? []
+
+/*  verify a backlog: after each merge, the suite tests of all tasks merged so far (the test
+    modules "test_<task prefix>" and the classes "Test<Task prefix>Random" of "test_random"),
+    where a test which passed after an earlier merge and fails later is a regression  */
+const verifyBacklog = async (sb: Sandbox, result: Result, python: string[]): Promise<void> => {
+    const old    = path.join(sb.root, "old")
+    const passed = new Set<string>()
+    const lost   = new Set<string>()
+    await fs.promises.mkdir(old)
+    for (const task of result.tasks.filter((task) => task.commit !== "").sort((a, b) => a.doneMs - b.doneMs)) {
+        const dir = path.join(sb.root, `state-${task.task}`)
+        await must("git worktree", git(sb, [ "worktree", "add", "--quiet", "--detach", dir, task.commit ]))
+        const prefixes = task.merged.map((id) => id.split("-")[0])
+        const names    = prefixes.flatMap((id) => [ `test_${id}`, `test_random.Test${id[0].toUpperCase()}${id.slice(1)}Random` ])
+        const env: Record<string, string> = { ...sb.env, AGENT_TEST_OLD: old, AGENT_TEST_LEVELS: prefixes.map((id) => id.slice(2)).join(",") }
+        if (opts.fake !== "")
+            env.MINIDB_SUITE = path.join(caseDir, "suite")
+        log(`running test suite on the state after "${task.task}"`)
+        task.suite = await suiteRun(python, 0, dir, env, path.join(result.results, `suite-${task.task}.log`), names)
+        task.suite.expected = task.suite.ran
+        task.suite.ok       = task.suite.ran > 0 && task.suite.passed + (opts.fake !== "" ? task.suite.skipped : 0) === task.suite.ran
+        task.lines          = Number((await exec("sh", [ "-c", `cat $(git ls-files '${caseCfg.program}/*.py') | wc -l` ], { cwd: dir, env: sb.env })).stdout.trim())
+        log(`test suite: ${suiteDetail(task.suite)}`)
+        for (const test of task.suite.tests)
+            if (test.outcome === "ok")
+                passed.add(test.name)
+            else if (passed.has(test.name) && !lost.has(test.name)) {
+                lost.add(test.name)
+                result.regressions.push(`${test.name} (by ${task.task})`)
+            }
+
+        /*  keep a database file of this state, which the later states still have to open  */
+        await exec(python[0], [ ...python.slice(1), "-m", caseCfg.program, path.join(old, `${task.task.split("-")[0]}.db`) ], { cwd: dir, env, timeout: 60 * 1000,
+            input: "CREATE TABLE old (a INTEGER, b REAL, c TEXT); INSERT INTO old VALUES (1, 1.5, 'a'), (NULL, NULL, 'b');" })
+    }
+}
+
 /*  the order of the "enterprise" statuses along the happy path (to detect that a status
     was passed, even if a poll missed it), and the statuses ending the happy path  */
 const statusRank = [ "PLANNED", "IMPLEMENTING", "IMPLEMENTED", "QUALIFYING", "QUALIFIED", "INTEGRATING", "INTEGRATED" ]
@@ -465,6 +540,7 @@ const statusDead = /^(STALLED|DECLINED|DEFERRED|CANCELLED)$/
     task until the task is integrated, failed, too expensive, or timed out, then stop it  */
 const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream): Promise<void> => {
     const t0      = Date.now()
+    fleetStarted  = t0
     const members = [ "relay", ...pipeline.map((stage) => stage.kind) ]
 
     /*  start the fleet in the background and check it runs with all its members  */
@@ -513,11 +589,42 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
         }
     }
     const reached  = new Map<string, number>()
-    const deadline = t0 + 3 * timeoutMs
+    const deadline = t0 + (caseCfg.runner === "backlog" ? 6 : 3) * timeoutMs
     let last       = ""
     let state: { status: string, tags: string }
     for (;;) {
         await drain()
+        if (caseCfg.runner === "backlog") {
+            /*  follow only the tasks which can be in progress, i.e., whose predecessors are done  */
+            state = { status: "PLANNED", tags: "" }
+            result.costUsd = [ ...costs.values() ].reduce((sum, cost) => sum + cost, 0)
+            const done  = (id: string) => result.tasks.find((task) => task.task === id)?.commit !== ""
+            const ready = result.tasks.filter((task) => task.commit === "" && taskAfter(task.task).every(done))
+            for (const task of ready) {
+                const now = await taskState(sb, task.task)
+                if (now.status !== task.status || now.tags !== task.tags)
+                    log(`task "${task.task}": ${now.status}${now.tags !== "" ? ` [${now.tags}]` : ""} ($${result.costUsd.toFixed(2)})`)
+                Object.assign(task, now)
+                if (now.status === "INTEGRATED" && !/:active\b/.test(now.tags)) {
+                    task.doneMs = Date.now() - t0
+                    task.commit = (await must("git rev-parse", git(sb, [ "rev-parse", "master" ]))).trim()
+                    task.merged = result.tasks.filter((other) => other.commit !== "").map((other) => other.task)
+                }
+                else if (statusDead.test(now.status) || /:failed\b/.test(now.tags))
+                    result.failure = `task "${task.task}" is stuck: ${now.status}${now.tags !== "" ? ` [${now.tags}]` : ""}`
+            }
+            if (result.failure === "" && result.costUsd > maxCostUsd)
+                result.failure = `cost ceiling of $${maxCostUsd} exceeded ($${result.costUsd.toFixed(2)})`
+            if (result.failure === "" && Date.now() > deadline)
+                result.failure = `fleet timed out after ${((Date.now() - t0) / 60000).toFixed(1)}m`
+            if (result.failure !== "" || result.tasks.every((task) => task.commit !== "")) {
+                if (result.failure === "")
+                    state = { status: "INTEGRATED", tags: "" }
+                break
+            }
+            await new Promise((resolve) => setTimeout(resolve, 5 * 1000))
+            continue
+        }
         state = await taskState(sb)
         if (`${state.status} ${state.tags}` !== last) {
             last = `${state.status} ${state.tags}`
@@ -566,7 +673,7 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
 
     /*  one step per agent: whether (and after how long) the task passed its expected status  */
     for (const stage of pipeline) {
-        const at = reached.get(stage.expect)
+        const at = caseCfg.runner === "backlog" ? (result.failure === "" ? result.workMs : undefined) : reached.get(stage.expect)
         result.steps.push({
             agent: stage.kind, ...usageOf(stage.kind), exit: 0, timedOut: false, durationMs: at ?? Date.now() - t0,
             costUsd: costs.get(stage.kind) ?? 0, status: at !== undefined ? stage.expect : state.status,
@@ -585,7 +692,8 @@ const main = async (): Promise<number> => {
     const result: Result = {
         case: opts.case, tool: opts.tool, verdict: "ERROR", failure: "",
         steps: [], suite: null, checks: [], costUsd: 0, durationMs: 0, results: resultsDir, sandbox: "",
-        agents: opts.agents, model: opts.model, label: opts.label, merge: !opts["no-merge"], workMs: 0, trail: [], retries: 0
+        agents: opts.agents, model: opts.model, label: opts.label, merge: !opts["no-merge"], workMs: 0, trail: [], retries: 0,
+        tasks: [], regressions: []
     }
     const agentsLog = fs.createWriteStream(path.join(resultsDir, "agents.log"))
     let sb: Sandbox | null = null
@@ -641,11 +749,15 @@ const main = async (): Promise<number> => {
         await must("ase config set",     ase(sb, [ "config", "set", "project.task.default.source",    "branch:master" ]))
         await must("ase config set",     ase(sb, [ "config", "set", "project.task.default.changeset", "branch:cs-{id}" ]))
         await must("ase config set",     ase(sb, [ "config", "set", "project.task.default.target",    "branch:master" ]))
-        await must("ase task save",      ase(sb, [ "task", "save", "--create", caseCfg.task ],
-            { input: await fs.promises.readFile(path.join(caseDir, "task.md"), "utf8") }))
+        for (const task of caseCfg.tasks)
+            await must("ase task save",  ase(sb, [ "task", "save", "--create", task ],
+                { input: await fs.promises.readFile(path.join(caseDir, caseCfg.runner === "backlog" ? `tasks/${task}.md` : "task.md"), "utf8") }))
+        if (caseCfg.runner === "backlog")
+            result.tasks = caseCfg.tasks.map((task) => ({ task, status: "PLANNED", tags: "", claimedMs: 0, doneMs: 0, retries: 0, questions: 0,
+                agents: {}, costUsd: 0, commit: "", lines: 0, merged: [], suite: null }))
 
         /*  configure the fleet (versioned, like intended for real projects)  */
-        if (caseCfg.runner === "fleet")
+        if (caseCfg.runner !== "pipeline")
             await fs.promises.writeFile(path.join(sb.project, ".ase", "fleet.yaml"), fleetConfig(), "utf8")
 
         /*  commit the ASE project files, as any untracked file in the working copy of
@@ -677,7 +789,7 @@ const main = async (): Promise<number> => {
             log("dry-run: skipping the agents")
             result.failure = "dry-run"
         }
-        else if (caseCfg.runner === "fleet")
+        else if (caseCfg.runner !== "pipeline")
             await runFleet(sb, result, agentsLog)
         else
             await runPipeline(sb, result, agentsLog)
@@ -687,6 +799,30 @@ const main = async (): Promise<number> => {
 
         /*  (5) verify the result: the expected status, the program on "master" (resp. on the
             changeset branch, if not merged), and a clean working copy  */
+        if (caseCfg.runner === "backlog") {
+            await verifyBacklog(sb, result, python)
+            const last  = result.tasks.filter((task) => task.suite !== null).sort((a, b) => b.doneMs - a.doneMs)[0]
+            const dirty = (await git(sb, [ "status", "--porcelain" ])).stdout.trim()
+            for (const task of result.tasks) {
+                const plan = (await ase(sb, [ "task", "load", task.task ])).stdout
+                task.questions = [ ...plan.matchAll(/^Type: .*kind="question"/gm) ].length
+                await fs.promises.writeFile(path.join(resultsDir, `task-${task.task}.md`), plan, "utf8")
+            }
+            result.checks.push({ name: "all tasks integrated", pass: result.tasks.every((task) => task.commit !== ""),
+                detail: `${result.tasks.filter((task) => task.commit !== "").length} of ${result.tasks.length}` })
+            result.checks.push({ name: "all suite tests passed", pass: last?.suite?.ok ?? false, detail: last?.suite ? suiteDetail(last.suite) : "not run" })
+            result.checks.push({ name: "no regressions", pass: result.regressions.length === 0, detail: result.regressions.join(", ") || "none" })
+            result.checks.push({ name: "working copy clean on master", pass: dirty === "", detail: dirty.split("\n").join("; ") || "clean" })
+            result.suite = last?.suite ?? null
+            await fs.promises.writeFile(path.join(resultsDir, "git.log"),
+                (await git(sb, [ "log", "--all", "--graph", "--stat", "--format=%h %d %s" ])).stdout, "utf8")
+            if (last !== undefined)
+                await exec("git", [ "archive", "--format=tar.gz", "-o", path.join(resultsDir, "project.tar.gz"), last.commit ], { cwd: sb.project, env: sb.env })
+            result.verdict = result.checks.every((check) => check.pass) || opts["dry-run"] ? "PASS" : "FAIL"
+            if (result.verdict === "FAIL" && result.failure === "")
+                result.failure = result.checks.filter((check) => !check.pass).map((check) => check.name).join(", ") + " failed"
+            return await finish(result, started, resultsDir)
+        }
         const final    = await taskState(sb)
         const plan     = (await ase(sb, [ "task", "load", caseCfg.task ])).stdout
         const attached = (kind: string) => new RegExp(`^Type: .*kind="${kind}"`, "m").test(plan)
@@ -763,7 +899,7 @@ const main = async (): Promise<number> => {
         /*  (7) tear down the sandbox: stop a still running fleet (e.g. after an error)
             and the on-demand spawned ASE service, and keep the log of the fleet  */
         if (sb !== null) {
-            if (caseCfg.runner === "fleet") {
+            if (caseCfg.runner !== "pipeline") {
                 await ase(sb, [ "agent", "fleet", "stop" ], { timeout: 6 * 60 * 1000 })
                 const fleetLog = path.join(sb.project, ".ase", "agent", "fleet.log")
                 if (fs.existsSync(fleetLog))
@@ -801,13 +937,23 @@ const report = (r: Result): string => {
         ...r.steps.map((s) => `| ${s.agent} | ${s.exit}${s.timedOut ? " (timeout)" : ""} | ${mins(s.durationMs)} | ` +
             `${s.status}${s.tags !== "" ? ` [${s.tags}]` : ""} | ${s.expect} | ${s.sessions} | ${s.turns} | ${s.tokens} | $${s.costUsd.toFixed(2)} | ${s.pass ? "yes" : "no"} |`)
     ]
+    const tasks = r.tasks.length === 0 ? [] : [
+        "## Tasks",
+        "",
+        "| Task | Status | Merged after | Retries | Cost | Sessions | Turns | Lines | Suite after the merge |",
+        "|------|--------|--------------|---------|------|----------|-------|-------|-----------------------|",
+        ...r.tasks.map((t) => `| ${t.task} | ${t.status} | ${t.doneMs > 0 ? mins(t.doneMs) : "-"} | ${t.retries} | $${t.costUsd.toFixed(2)} | ` +
+            `${Object.values(t.agents).reduce((n, a) => n + a.sessions, 0)} | ${Object.values(t.agents).reduce((n, a) => n + a.turns, 0)} | ${t.lines} | ` +
+            `${t.suite !== null ? `${t.suite.passed}/${t.suite.ran}` : "-"} |`),
+        ""
+    ]
     const checks = r.checks.map((c) => `-   ${c.pass ? "✓" : "✗"} ${c.name}: ${c.detail}`)
     const tests  = r.suite === null || r.suite.tests.length === 0 ? [] : [
         "## Test Suite",
         "",
         "| Test | Outcome |",
         "|------|---------|",
-        ...r.suite.tests.map((t) => `| ${t.name} | ${t.outcome === "ok" ? "✓ ok" : `✗ ${t.outcome}`} |`),
+        ...r.suite.tests.filter((t) => r.tasks.length === 0 || t.outcome !== "ok").map((t) => `| ${t.name} | ${t.outcome === "ok" ? "✓ ok" : `✗ ${t.outcome}`} |`),
         ""
     ]
     return [
@@ -821,6 +967,7 @@ const report = (r: Result): string => {
         "",
         ...(r.steps.length > 0 ? rows : [ "(no agent ran)" ]),
         "",
+        ...tasks,
         "## Checks",
         "",
         ...(checks.length > 0 ? checks : [ "(no checks ran)" ]),
@@ -828,7 +975,7 @@ const report = (r: Result): string => {
         ...tests,
         "## Artifacts",
         "",
-        `-   results: \`${r.results}\` (\`agents.log\`, ${caseCfg.runner === "fleet" ? "`fleet.log`, " : ""}` +
+        `-   results: \`${r.results}\` (\`agents.log\`, ${caseCfg.runner !== "pipeline" ? "`fleet.log`, " : ""}` +
             `\`suite.log\`, \`task.md\`, \`git.log\`, \`${caseCfg.program}\`, \`result.json\`)`,
         ...(r.sandbox !== "" ? [ `-   sandbox: \`${r.sandbox}\`` ] : []),
         ""

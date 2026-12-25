@@ -2,13 +2,14 @@
 ##
 ##  run_agent_handoff_test.sh -- test the complete way of the user: only
 ##  "/ase-plan --fleet <change>" is run, and the lean agents implement and prove
-##  the plan on their own, up to the status QUALIFIED (burns about $2 of tokens)
+##  the plan on their own, up to the status QUALIFIED (burns about $4 of tokens)
 ##
-##  Usage: ./run_agent_handoff_test.sh [<ase-root>]
+##  Usage: ./run_agent_handoff_test.sh [<ase-root> [<sandbox>]]
 ##
 ##  <ase-root> is a built ASE working copy with the core command "ase-plan"
 ##  (default: the one around this directory). It is only read. The sandbox is
-##  always kept, and its path is printed.
+##  always kept, and its path is printed. Given again as <sandbox>, only the
+##  fleet runs on the plan already made in it.
 ##
 
 set -uo pipefail
@@ -19,7 +20,9 @@ root="$(cd "${1:-$here/..}" && pwd)"
 [[ -f "$root/tool/dst/ase.js" ]]                 || { echo "ERROR: $root/tool is not built" >&2; exit 2; }
 
 #   a sandbox of its own, with the login of the user only linked
-box="$(mktemp -d "${ASE_TEST_TMPDIR:-${TMPDIR:-/tmp}}/ase-handoff-XXXXXX")" || exit 2
+box="${2:-}"
+reuse=$([[ -n "$box" ]] && echo 1 || echo 0)
+[[ "$reuse" == 1 ]] || box="$(mktemp -d "${ASE_TEST_TMPDIR:-${TMPDIR:-/tmp}}/ase-handoff-XXXXXX")" || exit 2
 login="$HOME/.claude/.credentials.json"
 for var in $(env | grep -oE '^(CLAUDE|ANTHROPIC_|ASE_)[A-Za-z0-9_]*'); do
     case "$var" in
@@ -30,8 +33,8 @@ done
 export HOME="$box/home" XDG_CONFIG_HOME="$box/home/.config" XDG_STATE_HOME="$box/home/.local/state"
 export PATH="$root/tool/bin:$PATH" ASE_SETUP_DEV_BASEDIR="$root" TMPDIR="$box/tmp" NO_UPDATE_NOTIFIER=1
 mkdir -p "$HOME/.claude" "$TMPDIR" "$box/project"
-[[ ! -e "$login" ]] || ln -s "$login" "$HOME/.claude/.credentials.json"
-echo '{ "disableClaudeAiConnectors": true }' > "$HOME/.claude/settings.json"
+[[ ! -e "$login" || "$reuse" == 1 ]] || ln -s "$login" "$HOME/.claude/.credentials.json"
+[[ "$reuse" == 1 ]] || echo '{ "disableClaudeAiConnectors": true }' > "$HOME/.claude/settings.json"
 git config --global user.name  "ASE Test"
 git config --global user.email "ase-test@localhost"
 git config --global init.defaultBranch master
@@ -42,13 +45,13 @@ finish () {
     echo "sandbox: $box"
     exit "$1"
 }
-{ ase setup install --dev --tool claude && git init -q && source "$here/cases/core/_base/init.sh" && hello_built; } \
+[[ "$reuse" == 1 ]] || { ase setup install --dev --tool claude && git init -q && source "$here/cases/core/_base/init.sh" && hello_built; } \
     > "$box/setup.log" 2>&1 || { tail -5 "$box/setup.log"; finish 2; }
 set +e
 mkdir -p .ase/agents && cp -R "$lean/." .ase/agents/
 
 #   the only step of the user
-ASE_HEADLESS=true claude -p --output-format json --permission-mode auto --max-budget-usd 8 \
+[[ "$reuse" == 1 ]] || ASE_HEADLESS=true claude -p --output-format json --permission-mode auto --max-budget-usd 8 \
     "/ase:ase-plan --fleet shout: add an option --shout which prints the greeting in upper case" \
     < /dev/null > "$box/plan.json"
 node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
@@ -63,11 +66,9 @@ default:
     parallel: 1
     timeout:  15m
 
-implementer:
-    kind:     lean-implementer
+lean-implementer:
 
-prover:
-    kind:     lean-prover
+lean-prover:
 EOF
 start=$SECONDS
 ase agent fleet start > "$box/fleet-start.log" 2>&1 || { cat "$box/fleet-start.log"; finish 1; }

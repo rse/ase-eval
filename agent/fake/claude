@@ -14,6 +14,8 @@
     - "blocked":   the implementer asks the user
     - "evidence":  the prover claims a proof without evidence
     - "crash":     the implementer fails without any answer
+    - "ignored":   the engine cannot commit the change set, because of an ignored ".ase" directory
+                   (reproduces a gap of the engine: nobody asks the user, so it is no part of the test)
     - "conflict":  the target branch gets a conflicting change during the proof  */
 
 import * as fs   from "node:fs"
@@ -51,8 +53,12 @@ if (/^Implement the task plan/.test(prompt)) {
     const second = prompt.includes("<evidence>")
     const wrong  = scenario === "exhausted" || (scenario === "retry" && !second)
     fs.writeFileSync(path.join(dir, "fibonacci.py"), wrong ? `${good}# wrong ${Date.now()}\nprint(1)\n` : good)
-    cp.execSync(/^ {4}(cd .* IMPLEMENTED)$/m.exec(prompt)[1], { stdio: "ignore" })
-    say("Implemented.")
+    if (scenario === "ignored") {
+        fs.appendFileSync(path.join(dir, ".gitignore"), ".ase/\n")
+        fs.mkdirSync(path.join(dir, ".ase"), { recursive: true })
+        fs.writeFileSync(path.join(dir, ".ase", "leftover"), "")
+    }
+    say("Implemented.\nIMPLEMENTATION VERDICT: DONE")
 }
 else if (/^Check independently/.test(prompt)) {
     const dir = /checked out in (\S+)\. Run/.exec(prompt)[1]

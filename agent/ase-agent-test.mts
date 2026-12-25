@@ -360,9 +360,9 @@ const account = (agent: string, line: string, result: Result): void => {
     }
     const claim = /: claimed task \(status "([A-Z]+)" → "([A-Z]+)"\)/.exec(line)
     if (claim !== null) {
-        result.trail.push(claim[1], claim[2])
-        if (claim[1] === "PLANNED")
+        if (claim[1] === "PLANNED" && result.trail.includes("QUALIFYING"))
             result.retries++
+        result.trail.push(claim[1], claim[2])
     }
 }
 
@@ -585,7 +585,7 @@ const main = async (): Promise<number> => {
     const result: Result = {
         case: opts.case, tool: opts.tool, verdict: "ERROR", failure: "",
         steps: [], suite: null, checks: [], costUsd: 0, durationMs: 0, results: resultsDir, sandbox: "",
-        agents: opts.agents, model: opts.model, label: opts.label, merge: !opts["no-merge"], workMs: 0, trail: [], retries: -1
+        agents: opts.agents, model: opts.model, label: opts.label, merge: !opts["no-merge"], workMs: 0, trail: [], retries: 0
     }
     const agentsLog = fs.createWriteStream(path.join(resultsDir, "agents.log"))
     let sb: Sandbox | null = null

@@ -3,7 +3,7 @@ Type:      text/vnd.ase.task
 Id:        db5-grouping
 Status:    PLANNED
 Kind:      CRAFTING
-After:     [ db3-filter ]
+After:     db3-filter
 ---
 
 #   TASK: Aggregation and Set Operations in MiniDB
@@ -83,8 +83,9 @@ After:     [ db3-filter ]
 -   [ ] CON: **Group Error**: `SELECT a, COUNT(*) FROM t GROUP BY b` fails
     with `column must appear in GROUP BY: a`.
 
--   [ ] REG: **Earlier Behavior**: All existing tests still pass, and
-    everything the README describes still works.
+-   [ ] REG: **Earlier Behavior**: All existing tests still pass, except for
+    an assertion which contradicts a point of this plan and is adapted to it,
+    and everything the README describes still works.
 
 -   [ ] TST: **Own Tests**: `python3 -m unittest discover -s tests` passes,
     with at least one test per point of the specification above.

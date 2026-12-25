@@ -3,7 +3,7 @@ Type:      text/vnd.ase.task
 Id:        db4-joins
 Status:    PLANNED
 Kind:      CRAFTING
-After:     [ db3-filter ]
+After:     db3-filter
 ---
 
 #   TASK: Joins and Subqueries in MiniDB
@@ -87,8 +87,9 @@ After:     [ db3-filter ]
 -   [ ] CON: **Speed**: Joining two tables of 5,000 rows each by the equality
     of an integer column takes less than 5 seconds.
 
--   [ ] REG: **Earlier Behavior**: All existing tests still pass, and
-    everything the README describes still works.
+-   [ ] REG: **Earlier Behavior**: All existing tests still pass, except for
+    an assertion which contradicts a point of this plan and is adapted to it,
+    and everything the README describes still works.
 
 -   [ ] TST: **Own Tests**: `python3 -m unittest discover -s tests` passes,
     with at least one test per point of the specification above.

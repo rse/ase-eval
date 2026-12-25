@@ -3,7 +3,7 @@ Type:      text/vnd.ase.task
 Id:        db2-tables
 Status:    PLANNED
 Kind:      CRAFTING
-After:     [ db1-expressions ]
+After:     db1-expressions
 ---
 
 #   TASK: Tables and Storage of MiniDB
@@ -87,8 +87,9 @@ After:     [ db1-expressions ]
 -   [ ] TST: **Sample Session**: A test of the project runs the script of the
     sample session of the README, and compares its output.
 
--   [ ] REG: **Earlier Behavior**: All existing tests still pass, and
-    everything the README describes still works.
+-   [ ] REG: **Earlier Behavior**: All existing tests still pass, except for
+    an assertion which contradicts a point of this plan and is adapted to it,
+    and everything the README describes still works.
 
 -   [ ] TST: **Own Tests**: `python3 -m unittest discover -s tests` passes,
     with at least one test per point of the specification above.

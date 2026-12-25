@@ -492,7 +492,7 @@ const relayAgents = async (sb: Sandbox): Promise<string[] | null> => {
 
 /*  the predecessors of a task of a backlog  */
 const taskAfter = (task: string): string[] =>
-    /^After:\s*\[(.*)\]/m.exec(fs.readFileSync(path.join(caseDir, "tasks", `${task}.md`), "utf8"))?.[1]
+    /^After:\s*(.*)$/m.exec(fs.readFileSync(path.join(caseDir, "tasks", `${task}.md`), "utf8"))?.[1]
         .split(",").map((id) => id.trim()).filter((id) => id !== "") ?? []
 
 /*  verify a backlog: after each merge, the suite tests of all tasks merged so far (the test

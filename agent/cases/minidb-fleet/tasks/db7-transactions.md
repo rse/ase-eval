@@ -3,7 +3,7 @@ Type:      text/vnd.ase.task
 Id:        db7-transactions
 Status:    PLANNED
 Kind:      CRAFTING
-After:     [ db6-constraints ]
+After:     db6-constraints
 ---
 
 #   TASK: Transactions and Crash Recovery of MiniDB
@@ -95,8 +95,9 @@ After:     [ db6-constraints ]
     database file (as left by a killed process) opens with the state after the
     second commit.
 
--   [ ] REG: **Earlier Behavior**: All existing tests still pass, and
-    everything the README describes still works.
+-   [ ] REG: **Earlier Behavior**: All existing tests still pass, except for
+    an assertion which contradicts a point of this plan and is adapted to it,
+    and everything the README describes still works.
 
 -   [ ] TST: **Own Tests**: `python3 -m unittest discover -s tests` passes,
     with at least one test per point of the specification above.

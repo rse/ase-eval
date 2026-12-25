@@ -19,6 +19,8 @@ class Queries:
     def literal(self, kind: str) -> str:
         if self.r.random() < 0.12:
             return "NULL"
+        if kind == "b":
+            return self.r.choice("01")
         if kind == "n":
             return self.r.choice([ str(self.r.randint(-5, 9)), str(self.r.randint(-8, 16) / 4) ]).replace("-", "- ")
         return "'" + self.r.choice([ "", "a", "b", "ab", "B", "Ab c", "it''s", "%", "x_y", "ba" ]) + "'"

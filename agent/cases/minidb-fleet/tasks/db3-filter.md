@@ -3,7 +3,7 @@ Type:      text/vnd.ase.task
 Id:        db3-filter
 Status:    PLANNED
 Kind:      CRAFTING
-After:     [ db2-tables ]
+After:     db2-tables
 ---
 
 #   TASK: Filtering, Changing, and Sorting Rows in MiniDB
@@ -87,8 +87,9 @@ After:     [ db2-tables ]
 -   [ ] CON: **Like**: `SELECT 'Hello' LIKE 'h%O', 'a.c' LIKE 'a_c', 'abc'
     LIKE 'a.c'` returns `(1, 1, 0)`.
 
--   [ ] REG: **Earlier Behavior**: All existing tests still pass, and
-    everything the README describes still works.
+-   [ ] REG: **Earlier Behavior**: All existing tests still pass, except for
+    an assertion which contradicts a point of this plan and is adapted to it,
+    and everything the README describes still works.
 
 -   [ ] TST: **Own Tests**: `python3 -m unittest discover -s tests` passes,
     with at least one test per point of the specification above.

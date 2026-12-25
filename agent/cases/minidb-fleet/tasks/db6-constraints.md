@@ -3,7 +3,7 @@ Type:      text/vnd.ase.task
 Id:        db6-constraints
 Status:    PLANNED
 Kind:      CRAFTING
-After:     [ db4-joins, db5-grouping ]
+After:     db4-joins, db5-grouping
 ---
 
 #   TASK: Constraints and Indexes in MiniDB
@@ -98,8 +98,9 @@ After:     [ db4-joins, db5-grouping ]
 -   [ ] CON: **Unique Null**: A `UNIQUE` column takes `NULL` twice, and `1`
     and `1.0` once only.
 
--   [ ] REG: **Earlier Behavior**: All existing tests still pass, and
-    everything the README describes still works.
+-   [ ] REG: **Earlier Behavior**: All existing tests still pass, except for
+    an assertion which contradicts a point of this plan and is adapted to it,
+    and everything the README describes still works.
 
 -   [ ] TST: **Own Tests**: `python3 -m unittest discover -s tests` passes,
     with at least one test per point of the specification above.

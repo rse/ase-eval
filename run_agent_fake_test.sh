@@ -29,10 +29,12 @@ run exhausted exhausted question &
 run blocked   blocked   question &
 run evidence  evidence  question &
 run crash     crash     question &
+run ignored   ignored   done     &
+run locked    locked    question &
 wait
 
 worst=0
-for name in happy qualified retry conflict exhausted blocked evidence crash; do
+for name in happy qualified retry conflict exhausted blocked evidence crash ignored locked; do
     if [[ "$(cat "$logs/$name.rc")" == 0 ]]; then
         echo "PASS  $name: $(grep -o 'task board trail: [^,]*' "$logs/$name.log" | sed 's/.*trail: //')"
     else

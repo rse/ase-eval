@@ -4,6 +4,11 @@ Lean Agents for `ase agent fleet`
 Date: 2026-12-25. Model of all runs: `claude-opus-5-6`, Claude Code 2.1.358.
 ASE: 2.2.2 (`7bc66e75`) plus the branch `lean-fleet`.
 
+> **Update of 2026-12-26:** A much larger test, an SQL database from seven tasks, is in
+> [`REPORT-LEAN-FLEET-BIG.md`](REPORT-LEAN-FLEET-BIG.md). The proposals 1 and 2 below are
+> implemented on the branch `lean-fleet` since then. The numbers here were measured
+> before, without any change of `tool/`.
+
 ## Result
 
 The fleet can take a released plan, implement it, **prove** it, and call the
@@ -17,8 +22,8 @@ same tasks:
     built-in agents merged it in 2 of 3 runs, and stopped in the other one.
 -   **Upstream:** nothing in `tool/` or `plugin/` had to change for these results.
     The agents are 510 lines of agent definitions in `.ase/agents/`. But one gap of
-    the engine should be closed before relying on "it calls the user if needed":
-    see proposals 1 and 2.
+    the engine had to be closed before relying on "it calls the user if needed":
+    see proposals 1 and 2, which are implemented by now.
 
 Without the merge step (the default end), the saving on the large task is
 smaller: 65% of the cost and 57% of the time (one run each). The built-in
@@ -167,23 +172,24 @@ difference on `expenses-fleet` comes from the one retry, not from the new versio
 
 ### Without Tokens
 
-`run_agent_fake_test.sh` runs eight paths of the control flow with a stand-in for
-the agent tool in about 15 seconds: success, no merge, retry, merge conflict,
-retries used up, question, proof without evidence, and crash. All eight pass.
+`run_agent_fake_test.sh` runs eleven paths of the control flow with a stand-in for
+the agent tool in about 60 seconds: success, no merge, retry, merge conflict,
+retries used up, question, proof without evidence, crash, an ignored `.ase`
+directory, a failed commit, and a backlog of seven tasks. All pass.
 
 ## Changes Proposed for Upstream
 
 The first two close real gaps. The others are improvements.
 
-1.  **Fix `git add` in projects which ignore `.ase/`.** The engine runs
+1.  **Done: fix `git add` in projects which ignore `.ase/`.** The engine runs
     `git add --all -- . ':(exclude).ase'` (`tool/src/ase-agent-runtime-workspace.ts:469`
     and `:591`, and the paths in `ase-agent-runtime-exec.ts:340`). If the worktree
     contains an `.ase` directory, and `.gitignore` lists `.ase/`, Git exits with 1,
     and the change set is not committed. From the code, this also affects the
     built-in agents, but it was not reproduced with them. Fix: add the exclusion only
-    if `git check-ignore -q .ase` says it is not ignored. Reproduce the bug with
-    `--case fibonacci-fleet --agents lean --fake ignored`.
-2.  **Let the engine ask the user, also if it fails itself.** If the claim, the
+    if `git check-ignore -q .ase` says it is not ignored. The scenario
+    `--case fibonacci-fleet --agents lean --fake ignored` failed before, and passes now.
+2.  **Done: let the engine ask the user, also if it fails itself.** If the claim, the
     preparation, or the commit fails in the engine, the hook `settle` does not run.
     The task is parked, but nobody gets a question. The lean agents cannot fix this
     from outside. Proposal: always run `settle`, with the reason of the failure.
@@ -221,7 +227,7 @@ A fleet with the built-in agents on top of #171 was not measured.
 -   **Setup:** task lifecycle `enterprise`, and a `branch:` changeset. With a
     `worktree` changeset, only `parallel: 1` works, and without automatic retry.
     Only `branch:` was tested.
--   **A failure of the engine itself** parks the task without a question (proposal 2).
+-   **A failure of the engine itself** parked the task without a question (proposal 2, fixed since).
 -   **Harmless findings cost money:** the prover can send a task back for an exotic
     edge case. The parameter `retries` limits this.
 -   **A target that moved on:** if other work was merged since the proof, the

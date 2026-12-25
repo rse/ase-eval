@@ -18,6 +18,8 @@ the merged result of its predecessors (`After:`):
 -   `verify.sh`: verifies the suite without any agent (about 10 seconds): the
     reference has to pass, the empty project has to fail, and each of 17 planted
     defects has to be found
+-   `crash.py`: checks a finished `minidb` for crash defects beyond the hidden tests
+    (written after the runs, from what the reviews of the built-in fleet found)
 
 After the fleet stopped, the driver checks out the state after each merge, and
 runs the tests of all tasks merged so far. So the report shows for each task its
@@ -28,7 +30,7 @@ the first stuck task.
 ```sh
 ./agent/cases/minidb-fleet/verify.sh
 node agent/ase-agent-test.mts --case minidb-fleet --agents lean    --timeout 60m --max-cost-usd 45
-node agent/ase-agent-test.mts --case minidb-fleet --agents builtin --timeout 60m --max-cost-usd 45
+node agent/ase-agent-test.mts --case minidb-fleet --agents builtin --timeout 60m --max-cost-usd 70
 ```
 
-A run takes about an hour and costs real money, see `REPORT-LEAN-FLEET-BIG.md`.
+A run takes 45 to 105 minutes and costs $16 to $46, see `REPORT-LEAN-FLEET-BIG.md`.

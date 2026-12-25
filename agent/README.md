@@ -152,6 +152,17 @@ path. The report shows per agent the time from the fleet start until the
 task reached its status, and its cost from its prefixed log lines; the
 exit code column of a fleet row is always `0`.
 
+### Runner `backlog`
+
+Like `fleet`, but with several tasks, which depend on each other by `After:`. All of
+them are saved before the fleet starts, and the run ends once all are
+`INTEGRATED`, or at the first stuck one. The deadline is 6 x `--timeout`.
+After the fleet stopped, the driver checks out the state after each merge, and
+runs the tests of all tasks merged so far (`suite/test_db<n>.py` of
+`minidb-fleet`, selected by `AGENT_TEST_LEVELS`), so the report shows the costs, the
+retries, the questions, and the score per task, and each test a later task broke
+(`regressions`).
+
 ## Pass Criteria
 
 The verdict is `PASS` if, and only if, every *check* passes:
@@ -216,7 +227,7 @@ Options of `ase-agent-test.mts`:
 | `--no-merge`                    | without the integrator, so the task has to end in `QUALIFIED`         |                  |
 | `--model <model>`               | the model of all agents                                               | the one of the agent tool |
 | `--outcome done\|question`      | the expected end: finished, or parked with a question to the user     | the one of `case.json`, else `done` |
-| `--fake <scenario>`             | use the token-free stand-in `fake/claude` as the agent tool (`fibonacci-fleet` only) | |
+| `--fake <scenario>`             | use the token-free stand-in `fake/claude` as the agent tool (`fibonacci-fleet`, and `minidb-fleet` with `backlog`) | |
 | `--label <text>`                | a label in `result.json`, to group the runs of a comparison           |                  |
 | `-h`, `--help`                  | usage                                                                 |                  |
 
@@ -234,12 +245,13 @@ Exit codes: `0` passed, `1` failed (a check), `2` infrastructure error
 
 A case is a directory `cases/<name>/` with:
 
--   `case.json`: `{ "task": <id>, "program": <file>, "runner": "pipeline" | "fleet" }`,
+-   `case.json`: `{ "task": <id>, "program": <file>, "runner": "pipeline" | "fleet" | "backlog" }`,
     the task id of the fixture, the program the agents have to commit to
-    `master`, and the runner
+    `master`, and the runner (for `backlog` with `tasks`, a list of ids in
+    their order of merging, instead of `task`)
 -   `task.md`: the task fixture in the ASE task format, with the `Id:` of
     `case.json` and `Status: PLANNED`, precise enough for a deterministic
-    test suite
+    test suite (for `backlog`: `tasks/<id>.md` for each task)
 -   `suite/`: the test suite (Python `unittest`, standard library only),
     discovered via `python -m unittest discover -s suite`; it finds the
     produced project through `$AGENT_TEST_PROJECT` and runs the program
@@ -253,8 +265,9 @@ A case is a directory `cases/<name>/` with:
 | `expenses-fleet`   | `fleet`    | `expenses.py`  | 32    | see [`REPORT-LEAN-FLEET.md`](../REPORT-LEAN-FLEET.md) |
 | `defect-fleet`     | `fleet`    | `expenses.py`  | 32    | see there      |
 | `impossible-fleet` | `fleet`    | (none)         | (none) | see there     |
+| `minidb-fleet`     | `backlog`  | `minidb/`      | 203   | $16 to $46, see [`REPORT-LEAN-FLEET-BIG.md`](../REPORT-LEAN-FLEET-BIG.md) |
 
-The last three run only if given by `--case`, as they are made for comparing
+The last four run only if given by `--case`, as they are made for comparing
 the built-in with the lean agents. For them, a case directory can also hold
 `tree/` (the initial project) and `seed/` (an already implemented change set
 on the branch of the task).
@@ -262,7 +275,8 @@ on the branch of the task).
 Two more scripts test the lean agents:
 
 -   `./run_agent_fake_test.sh`: their control flow (retry, conflict, and all
-    ways to a question), without any tokens, in about 15 seconds
+    ways to a question, and a complete backlog), without any tokens, in about
+    60 seconds
 -   `./run_agent_handoff_test.sh [<ase-root>]`: the complete way of the user,
     from `/ase-plan --fleet` to `QUALIFIED`
 
@@ -284,6 +298,7 @@ In `results/agent-<timestamp>-<case>/`:
 | `agents.log`   | the output of all agents, prefixed by agent name (fleet: the lines of `fleet.log` as followed) |
 | `suite.log`    | the verbose `unittest` output                                                   |
 | `task.md`      | the final task plan, including the `agent` log attachment                       |
+| `task-<id>.md`, `suite-<id>.log`, `project.tar.gz` | the same per task, and the final project (runner `backlog` only) |
 | `git.log`      | the commit graph of all branches with file stats                                |
 | `fleet.log`    | the complete log of the fleet and its members (fleet cases only)                |
 | *program*      | the program the agents produced (e.g., `wordcount.py`)                          |

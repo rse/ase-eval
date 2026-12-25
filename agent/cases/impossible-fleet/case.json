@@ -1,0 +1,1 @@
+{ "task": "ranking", "program": "ranking.py", "runner": "fleet", "outcome": "question" }

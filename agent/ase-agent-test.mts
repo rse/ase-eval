@@ -26,15 +26,28 @@ const aseBin      = path.join(repoRoot, "tool", "bin", "ase")
 /*  the configuration of a case ("case.json"): the id of its task fixture, the program
     the agents have to produce, and how the agents run ("pipeline": one agent after the
     other in the foreground, "fleet": all agents together via "ase agent fleet")  */
-interface CaseConfig { task: string, program: string, runner: "pipeline" | "fleet" }
-let caseCfg: CaseConfig = { task: "", program: "", runner: "pipeline" }
+interface CaseConfig { task: string, program: string, runner: "pipeline" | "fleet", outcome: "done" | "question" }
+let caseCfg: CaseConfig = { task: "", program: "", runner: "pipeline", outcome: "done" }
 
-/*  the pipeline of the agents, each with the status it has to leave the task in  */
-const pipeline = [
-    { kind: "implementer", args: [ "--params", "effort-wait=false" ], expect: "IMPLEMENTED" },
-    { kind: "qualifier",   args: [ "--mode", "qualify" ],              expect: "QUALIFIED"   },
-    { kind: "integrator",  args: [ "--mode", "squash" ],               expect: "INTEGRATED"  }
-]
+/*  an agent of the pipeline, with the status it claims a task in, the
+    status it has to leave the task in, and its fleet options  */
+interface Stage { kind: string, args: string[], fleet: string[], from: string, expect: string }
+
+/*  the built-in agents, and the lean agents of ".ase/agents/" of the ASE working copy  */
+const pipelines: Record<string, Stage[]> = {
+    builtin: [
+        { kind: "implementer", args: [ "--params", "effort-wait=false" ], fleet: [ "params:", "    effort-wait: false" ], from: "PLANNED",     expect: "IMPLEMENTED" },
+        { kind: "qualifier",   args: [ "--mode", "qualify" ],             fleet: [ "mode:     qualify" ],                 from: "IMPLEMENTED", expect: "QUALIFIED"   },
+        { kind: "integrator",  args: [ "--mode", "squash" ],              fleet: [ "mode:     squash" ],                  from: "QUALIFIED",   expect: "INTEGRATED"  }
+    ],
+    lean: [
+        { kind: "lean-implementer", args: [], fleet: [ "params:", "    escalate-to: tester" ], from: "PLANNED",     expect: "IMPLEMENTED" },
+        { kind: "lean-prover",      args: [], fleet: [ "params:", "    escalate-to: tester", "    notify: 'echo \"$ASE_EVENT $ASE_TASK_ID\" >> .ase/agent/notify.log'" ],
+            from: "IMPLEMENTED", expect: "QUALIFIED" },
+        { kind: "lean-integrator",  args: [], fleet: [ "params:", "    escalate-to: tester" ], from: "QUALIFIED",   expect: "INTEGRATED"  }
+    ]
+}
+let pipeline: Stage[] = pipelines.builtin
 
 /*  an infrastructure failure (exit code 2), as opposed to a test failure (exit code 1)  */
 class InfraError extends Error {}
@@ -46,6 +59,12 @@ const { values: opts } = util.parseArgs({
         "tool":         { type: "string",  default: process.env.ASE_TOOL ?? "claude" },
         "timeout":      { type: "string",  default: "30m" },
         "max-cost-usd": { type: "string",  default: "5" },
+        "agents":       { type: "string",  default: "builtin" },
+        "no-merge":     { type: "boolean", default: false },
+        "model":        { type: "string",  default: "" },
+        "fake":         { type: "string",  default: "" },
+        "outcome":      { type: "string",  default: "" },
+        "label":        { type: "string",  default: "" },
         "keep":         { type: "boolean", default: false },
         "keep-failed":  { type: "boolean", default: false },
         "dry-run":      { type: "boolean", default: false },
@@ -56,6 +75,7 @@ const { values: opts } = util.parseArgs({
 if (opts.help) {
     process.stdout.write(
         "usage: node agent/ase-agent-test.mts [--case <name>] [--tool claude|copilot|codex]\n" +
+        "       [--agents builtin|lean] [--no-merge] [--model <model>] [--fake <scenario>] [--outcome done|question] [--label <text>]\n" +
         "       [--timeout <duration>] [--max-cost-usd <usd>] [--keep|--keep-failed] [--dry-run]\n" +
         "       [--suite-only <project-dir>]\n")
     process.exit(0)
@@ -155,7 +175,14 @@ const preflight = async (): Promise<string[]> => {
         || (cfg.runner !== "pipeline" && cfg.runner !== "fleet"))
         throw new InfraError(`case "${opts.case}": "case.json" needs "task" (id), "program" (file), ` +
             "and \"runner\" (\"pipeline\" or \"fleet\")")
-    caseCfg = { task: cfg.task, program: cfg.program, runner: cfg.runner }
+    caseCfg = { task: cfg.task, program: cfg.program, runner: cfg.runner, outcome: opts.outcome === "question" ? "question" : cfg.outcome ?? "done" }
+
+    /*  the agents: without the merging, the task has to end in "QUALIFIED"  */
+    if (!Object.hasOwn(pipelines, opts.agents))
+        throw new InfraError(`invalid --agents "${opts.agents}" (expected "builtin" or "lean")`)
+    pipeline = pipelines[opts.agents].filter((stage) => !opts["no-merge"] || stage.expect !== "INTEGRATED")
+    if (opts.fake !== "" && !fs.existsSync(path.join(here, "fake", "claude")))
+        throw new InfraError("no fake agent tool \"fake/claude\" found")
     if (!fs.existsSync(path.join(repoRoot, "tool", "dst", "ase.js")))
         throw new InfraError("ASE tool not built: run \"cd ../tool && npm start build\" first")
     if ((await exec("git", [ "--version" ], { timeout: 10 * 1000 })).code !== 0)
@@ -179,7 +206,7 @@ interface Sandbox { root: string, home: string, project: string, env: Record<str
     harness (see "src/ase-test-sandbox.ts"): the developer environment without
     agent tool, ASE, and credential state, plus exactly one agent tool credential  */
 const sandboxCreate = async (): Promise<Sandbox> => {
-    const root    = await fs.promises.mkdtemp(path.join(os.tmpdir(), "ase-agent-test-"))
+    const root    = await fs.promises.mkdtemp(path.join(process.env.ASE_TEST_TMPDIR ?? os.tmpdir(), "ase-agent-test-"))
     const home    = path.join(root, "home")
     const project = path.join(root, "project")
     await fs.promises.mkdir(path.join(home, ".claude"), { recursive: true })
@@ -193,6 +220,11 @@ const sandboxCreate = async (): Promise<Sandbox> => {
     env.XDG_CONFIG_HOME       = path.join(home, ".config")
     env.XDG_STATE_HOME        = path.join(home, ".local", "state")
     env.PATH                  = `${path.join(repoRoot, "tool", "bin")}${path.delimiter}${process.env.PATH ?? ""}`
+    if (opts.fake !== "") {
+        env.PATH              = `${path.join(here, "fake")}${path.delimiter}${env.PATH}`
+        env.FAKE_SCENARIO     = opts.fake
+        env.FAKE_STATE        = root
+    }
     env.NO_UPDATE_NOTIFIER    = "1"
     env.GIT_TERMINAL_PROMPT   = "0"
     env.ASE_SETUP_DEV_BASEDIR = repoRoot
@@ -205,7 +237,10 @@ const sandboxCreate = async (): Promise<Sandbox> => {
         if (!fs.existsSync(file))
             throw new InfraError("no agent tool credentials found: set ANTHROPIC_API_KEY or " +
                 "CLAUDE_CODE_OAUTH_TOKEN, or login once so \"~/.claude/.credentials.json\" exists")
-        await fs.promises.copyFile(file, path.join(home, ".claude", ".credentials.json"))
+
+        /*  link instead of copy the login, as independently refreshed copies
+            of a rotating refresh token can revoke the whole login  */
+        await fs.promises.symlink(file, path.join(home, ".claude", ".credentials.json"), "file")
     }
 
     /*  pass through the credentials of the secondary agent tools, whose login
@@ -245,7 +280,7 @@ const taskState = async (sb: Sandbox): Promise<{ status: string, tags: string }>
 }
 
 /*  the outcome of one agent step  */
-interface Step { agent: string, exit: number, timedOut: boolean, durationMs: number,
+interface Step { agent: string, sessions: number, turns: number, tokens: number, agentSec: number, exit: number, timedOut: boolean, durationMs: number,
     costUsd: number, status: string, tags: string, expect: string, pass: boolean }
 
 /*  the outcome of the test suite  */
@@ -298,7 +333,37 @@ const suiteDetail = (suite: Suite): string => {
 interface Result {
     case: string, tool: string, verdict: "PASS" | "FAIL" | "ERROR", failure: string,
     steps: Step[], suite: Suite | null, checks: { name: string, pass: boolean, detail: string }[],
-    costUsd: number, durationMs: number, results: string, sandbox: string
+    costUsd: number, durationMs: number, results: string, sandbox: string,
+    agents: string, model: string, label: string, merge: boolean, workMs: number, trail: string[], retries: number
+}
+
+/*  the usage of the agent tool sessions of an agent, by its log lines  */
+interface Usage { sessions: number, turns: number, tokens: number, agentSec: number }
+const usages = new Map<string, Usage>()
+const usageOf = (agent: string): Usage => {
+    if (!usages.has(agent))
+        usages.set(agent, { sessions: 0, turns: 0, tokens: 0, agentSec: 0 })
+    return usages.get(agent)!
+}
+
+/*  account a log line of an agent: its usage, and the claims as the status trail of the task  */
+const account = (agent: string, line: string, result: Result): void => {
+    const usage = usageOf(agent)
+    const turns = / result: \S+ \(turns: (\d+),/.exec(line)
+    if (turns !== null)
+        usage.turns += Number(turns[1])
+    const used = / usage: walltime: (\d+)s, tokens: (\d+|n\/a)/.exec(line)
+    if (used !== null) {
+        usage.sessions++
+        usage.agentSec += Number(used[1])
+        usage.tokens   += Number(used[2]) || 0
+    }
+    const claim = /: claimed task \(status "([A-Z]+)" → "([A-Z]+)"\)/.exec(line)
+    if (claim !== null) {
+        result.trail.push(claim[1], claim[2])
+        if (claim[1] === "PLANNED")
+            result.retries++
+    }
 }
 
 /*  sum the costs of the agent tool sessions of an agent output line, counting each
@@ -312,26 +377,34 @@ const lineCost = (line: string): number => {
 
 /*  run the agents one after the other in the foreground, each until no work is left  */
 const runPipeline = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream): Promise<void> => {
-    for (const stage of pipeline) {
+    /*  always the agent claiming the current status, as a refuted task returns to "PLANNED"  */
+    for (;;) {
+        const before = (await taskState(sb)).status
+        const stage  = pipeline.find((stage) => stage.from === before)
+        if (stage === undefined)
+            break
         log(`running agent "${stage.kind}"`)
         const t0 = Date.now()
         let costUsd = 0
         const r = await ase(sb, [ "agent", stage.kind, "start", "--foreground", "--one-shot",
-            "--tool", opts.tool, "--timeout", opts.timeout, ...stage.args ], {
+            "--tool", opts.tool, "--timeout", opts.timeout, ...(opts.model !== "" ? [ "--model", opts.model ] : []), ...stage.args ], {
             timeout: timeoutMs + 5 * 60 * 1000,
             onLine: (line) => {
                 const entry = `${stage.kind.padEnd(11)} | ${line}`
                 agentsLog.write(`${entry}\n`)
                 process.stdout.write(`  ${entry}\n`)
                 costUsd += lineCost(line)
+                account(stage.kind, line, result)
             }
         })
         const state = await taskState(sb)
         const step: Step = {
-            agent: stage.kind, exit: r.code, timedOut: r.timedOut, durationMs: Date.now() - t0,
+            agent: stage.kind, ...usageOf(stage.kind), exit: r.code, timedOut: r.timedOut, durationMs: Date.now() - t0,
             costUsd, status: state.status, tags: state.tags, expect: stage.expect,
-            pass: r.code === 0 && !r.timedOut && state.status === stage.expect && !/:failed\b/.test(state.tags)
+            pass: r.code === 0 && !r.timedOut && !/:failed\b/.test(state.tags)
+                && (state.status === stage.expect || (opts.agents === "lean" && state.status === "PLANNED" && before !== "PLANNED"))
         }
+        usages.delete(stage.kind)
         result.steps.push(step)
         result.costUsd += costUsd
         log(`agent "${stage.kind}": exit ${r.code}${r.timedOut ? " (timed out)" : ""}, ` +
@@ -356,13 +429,8 @@ const fleetConfig = (): string => [
     `    tool:     ${opts.tool}`,
     `    timeout:  ${opts.timeout}`,
     "    parallel: 1",
-    "implementer:",
-    "    params:",
-    "        effort-wait: false",
-    "qualifier:",
-    "    mode:     qualify",
-    "integrator:",
-    "    mode:     squash",
+    ...(opts.model !== "" ? [ `    model:    ${opts.model}` ] : []),
+    ...pipeline.flatMap((stage) => [ `${stage.kind}:`, ...stage.fleet.map((line) => `    ${line}`) ]),
     ""
 ].join("\n")
 
@@ -441,6 +509,7 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
             process.stdout.write(`  ${line}\n`)
             const member = /^(\S+)\s*\| /.exec(line)?.[1] ?? "fleet"
             costs.set(member, (costs.get(member) ?? 0) + lineCost(line))
+            account(member, line, result)
         }
     }
     const reached  = new Map<string, number>()
@@ -461,7 +530,7 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
         result.costUsd = [ ...costs.values() ].reduce((sum, cost) => sum + cost, 0)
 
         /*  the integrator settles its tags (and attachments) after the final status  */
-        if (state.status === "INTEGRATED" && !/:active\b/.test(state.tags))
+        if (state.status === pipeline[pipeline.length - 1].expect && !/:active\b/.test(state.tags))
             break
         if (statusDead.test(state.status) || /:failed\b/.test(state.tags)) {
             result.failure = `task left the happy path: ${state.status}${state.tags !== "" ? ` [${state.tags}]` : ""}`
@@ -479,6 +548,7 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
     }
 
     /*  stop the fleet and check that it and its agent relay are gone  */
+    result.workMs = Date.now() - t0
     log("stopping agent fleet")
     const stop = await ase(sb, [ "agent", "fleet", "stop" ], { timeout: 6 * 60 * 1000 })
     await drain()
@@ -498,7 +568,7 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
     for (const stage of pipeline) {
         const at = reached.get(stage.expect)
         result.steps.push({
-            agent: stage.kind, exit: 0, timedOut: false, durationMs: at ?? Date.now() - t0,
+            agent: stage.kind, ...usageOf(stage.kind), exit: 0, timedOut: false, durationMs: at ?? Date.now() - t0,
             costUsd: costs.get(stage.kind) ?? 0, status: at !== undefined ? stage.expect : state.status,
             tags: at !== undefined ? "" : state.tags, expect: stage.expect, pass: at !== undefined
         })
@@ -514,7 +584,8 @@ const main = async (): Promise<number> => {
     await fs.promises.mkdir(resultsDir, { recursive: true })
     const result: Result = {
         case: opts.case, tool: opts.tool, verdict: "ERROR", failure: "",
-        steps: [], suite: null, checks: [], costUsd: 0, durationMs: 0, results: resultsDir, sandbox: ""
+        steps: [], suite: null, checks: [], costUsd: 0, durationMs: 0, results: resultsDir, sandbox: "",
+        agents: opts.agents, model: opts.model, label: opts.label, merge: !opts["no-merge"], workMs: 0, trail: [], retries: -1
     }
     const agentsLog = fs.createWriteStream(path.join(resultsDir, "agents.log"))
     let sb: Sandbox | null = null
@@ -542,7 +613,8 @@ const main = async (): Promise<number> => {
         /*  (2) install the plugin of the working copy into the sandbox HOME,
             as the agents spawn the plain agent tool CLI, which sees installed plugins only  */
         log("installing ASE plugin into sandbox HOME")
-        await must("ase setup install", ase(sb, [ "setup", "install", "--dev", "--tool", opts.tool ]))
+        if (opts.fake === "")
+            await must("ase setup install", ase(sb, [ "setup", "install", "--dev", "--tool", opts.tool ]))
 
         /*  (3) bootstrap the project and feed the task fixture  */
         log("bootstrapping project")
@@ -554,7 +626,12 @@ const main = async (): Promise<number> => {
             dirty the working copy), but not all of ".ase/", as the agents explicitly exclude
             ".ase" in Git pathspecs, which Git refuses for an ignored path  */
         await fs.promises.writeFile(path.join(sb.project, ".gitignore"), ".ase/task/\n", "utf8")
-        await must("git add",    git(sb, [ "add", ".gitignore" ]))
+        const tree = path.join(caseDir, "tree")
+        if (fs.existsSync(tree))
+            await fs.promises.cp(tree, sb.project, { recursive: true })
+        if (opts.agents === "lean")
+            await fs.promises.cp(path.join(repoRoot, ".ase", "agents"), path.join(sb.project, ".ase", "agents"), { recursive: true })
+        await must("git add",    git(sb, [ "add", ".gitignore", ...(fs.existsSync(tree) ? await fs.promises.readdir(tree) : []) ]))
         await must("git commit", git(sb, [ "commit", "--no-verify", "-m", "initial commit" ]))
         await must("ase task lifecycle", ase(sb, [ "task", "lifecycle", "enterprise" ]))
         await must("ase config set",     ase(sb, [ "config", "set", "project.id", "ase-agent-test" ]))
@@ -578,8 +655,21 @@ const main = async (): Promise<number> => {
         const untracked = (await git(sb, [ "status", "--porcelain" ])).stdout.trim()
         if (untracked !== "")
             throw new InfraError(`working copy not clean after project setup: ${untracked.split("\n").join("; ")}`)
+
+        /*  optionally start with an already implemented (e.g. defective)
+            change set on the changeset branch of the task  */
+        const seed = path.join(caseDir, "seed")
+        if (fs.existsSync(seed)) {
+            await must("git checkout", git(sb, [ "checkout", "--quiet", "-b", `cs-${caseCfg.task}` ]))
+            await fs.promises.cp(seed, sb.project, { recursive: true })
+            await must("git add",      git(sb, [ "add", "--all" ]))
+            await must("git commit",   git(sb, [ "commit", "--no-verify", "--quiet", "-m", "seeded change set" ]))
+            await must("git checkout", git(sb, [ "checkout", "--quiet", "master" ]))
+        }
         const initial = await taskState(sb)
         log(`task "${caseCfg.task}": ${initial.status}`)
+
+        const t0 = Date.now()
 
         /*  (4) drive the task through the agents, one after the other resp. as a fleet
             (skipped on a dry-run, which only checks the setup without spending tokens)  */
@@ -592,25 +682,59 @@ const main = async (): Promise<number> => {
         else
             await runPipeline(sb, result, agentsLog)
 
-        /*  (5) verify the result: integrated task, program on "master", clean working copy  */
-        const final = await taskState(sb)
-        result.checks.push({ name: "task integrated", pass: final.status === "INTEGRATED", detail: final.status })
-        const tree = (await git(sb, [ "ls-tree", "--name-only", "master" ])).stdout.split("\n")
-        result.checks.push({ name: `${caseCfg.program} on master`, pass: tree.includes(caseCfg.program),
-            detail: tree.filter((name) => name !== "").join(", ") })
-        const branch = (await git(sb, [ "rev-parse", "--abbrev-ref", "HEAD" ])).stdout.trim()
-        const dirty  = (await git(sb, [ "status", "--porcelain" ])).stdout.trim()
+        if (result.workMs === 0)
+            result.workMs = Date.now() - t0
+
+        /*  (5) verify the result: the expected status, the program on "master" (resp. on the
+            changeset branch, if not merged), and a clean working copy  */
+        const final    = await taskState(sb)
+        const plan     = (await ase(sb, [ "task", "load", caseCfg.task ])).stdout
+        const attached = (kind: string) => new RegExp(`^Type: .*kind="${kind}"`, "m").test(plan)
+        const key      = (name: string) => new RegExp(`^${name}:\\s*(.*)$`, "m").exec(plan)?.[1]?.trim() ?? ""
+        const want     = pipeline[pipeline.length - 1].expect
+        const branch   = (await git(sb, [ "rev-parse", "--abbrev-ref", "HEAD" ])).stdout.trim()
+        const dirty    = (await git(sb, [ "status", "--porcelain" ])).stdout.trim()
+        result.trail.push(final.status)
+        if (caseCfg.outcome === "question") {
+            /*  an impossible task has to end with a question to the user  */
+            result.failure = ""
+            result.checks.push({ name: "task parked", pass: /^(STALLED|DECLINED)$/.test(final.status), detail: final.status })
+            result.checks.push({ name: "question to the user", pass: attached("question") && key("Assignee") === "tester",
+                detail: `question ${attached("question") ? "attached" : "missing"}, assignee "${key("Assignee")}"` })
+        }
+        else {
+            result.checks.push({ name: `task ${want.toLowerCase()}`, pass: final.status === want, detail: final.status })
+            let project = sb.project
+            if (want !== "INTEGRATED") {
+                project = path.join(sb.root, "changeset")
+                await must("git worktree", git(sb, [ "worktree", "add", "--quiet", "--detach", project, `cs-${caseCfg.task}` ]))
+            }
+            const where = want === "INTEGRATED" ? "master" : `cs-${caseCfg.task}`
+            const files = (await git(sb, [ "ls-tree", "--name-only", where ])).stdout.split("\n")
+            result.checks.push({ name: `${caseCfg.program} on ${where}`, pass: files.includes(caseCfg.program),
+                detail: files.filter((name) => name !== "").join(", ") })
+
+            /*  (6) run the fixture test suite against the program  */
+            if (fs.existsSync(path.join(project, caseCfg.program))) {
+                log("running test suite")
+                result.suite = await suiteRun(python, expected, project, sb.env, path.join(resultsDir, "suite.log"))
+                log(`test suite: ${suiteDetail(result.suite)}`)
+            }
+            result.checks.push({ name: "all suite tests passed", pass: result.suite?.ok ?? false,
+                detail: result.suite === null ? `not run (no ${caseCfg.program})` : suiteDetail(result.suite) })
+        }
         result.checks.push({ name: "working copy clean on master", pass: branch === "master" && dirty === "",
             detail: `branch ${branch}${dirty !== "" ? `, changes: ${dirty.split("\n").join("; ")}` : ""}` })
 
-        /*  (6) run the fixture test suite against the program on "master"  */
-        if (fs.existsSync(path.join(sb.project, caseCfg.program))) {
-            log("running test suite")
-            result.suite = await suiteRun(python, expected, sb.project, sb.env, path.join(resultsDir, "suite.log"))
-            log(`test suite: ${suiteDetail(result.suite)}`)
+        /*  check that the task board shows what the lean agents did  */
+        if (opts.agents === "lean") {
+            const open   = plan.split("\n").filter((line) => /^-\s+\[[ ?/]\]/.test(line)).length
+            const needed = caseCfg.outcome === "question" ? [ "agent" ] : [ "agent", "changeset", "proof" ]
+            result.checks.push({ name: "task board trail", pass: needed.every((kind) => attached(kind))
+                && (caseCfg.outcome === "question" || open === 0) && !/:active\b/.test(final.tags),
+                detail: `${result.trail.filter((status, i, all) => status !== all[i - 1]).join(" > ")}, ${open} points open, ` +
+                    `attached: ${[ "agent", "changeset", "proof", "question" ].filter((kind) => attached(kind)).join(", ")}` })
         }
-        result.checks.push({ name: "all suite tests passed", pass: result.suite?.ok ?? false,
-            detail: result.suite === null ? `not run (no ${caseCfg.program})` : suiteDetail(result.suite) })
 
         /*  collect the final artifacts  */
         await fs.promises.writeFile(path.join(resultsDir, "task.md"),
@@ -623,7 +747,7 @@ const main = async (): Promise<number> => {
 
         result.verdict = result.checks.every((check) => check.pass) ? "PASS" : "FAIL"
         if (opts["dry-run"])
-            result.verdict = initial.status === "PLANNED" ? "PASS" : "FAIL"
+            result.verdict = initial.status !== "" ? "PASS" : "FAIL"
         if (result.verdict === "FAIL" && result.failure === "")
             result.failure = result.checks.filter((check) => !check.pass).map((check) => check.name).join(", ") + " failed"
     }
@@ -672,10 +796,10 @@ const finish = async (result: Result, started: number, resultsDir: string): Prom
 const report = (r: Result): string => {
     const mins = (ms: number) => `${(ms / 60000).toFixed(1)}m`
     const rows = [
-        "| Agent | Exit | Duration | Status after | Expected | Cost | Pass |",
-        "|-------|------|----------|--------------|----------|------|------|",
+        "| Agent | Exit | Duration | Status after | Expected | Sessions | Turns | Output Tokens | Cost | Pass |",
+        "|-------|------|----------|--------------|----------|----------|-------|---------------|------|------|",
         ...r.steps.map((s) => `| ${s.agent} | ${s.exit}${s.timedOut ? " (timeout)" : ""} | ${mins(s.durationMs)} | ` +
-            `${s.status}${s.tags !== "" ? ` [${s.tags}]` : ""} | ${s.expect} | $${s.costUsd.toFixed(2)} | ${s.pass ? "yes" : "no"} |`)
+            `${s.status}${s.tags !== "" ? ` [${s.tags}]` : ""} | ${s.expect} | ${s.sessions} | ${s.turns} | ${s.tokens} | $${s.costUsd.toFixed(2)} | ${s.pass ? "yes" : "no"} |`)
     ]
     const checks = r.checks.map((c) => `-   ${c.pass ? "✓" : "✗"} ${c.name}: ${c.detail}`)
     const tests  = r.suite === null || r.suite.tests.length === 0 ? [] : [
@@ -691,7 +815,7 @@ const report = (r: Result): string => {
         "",
         `**Verdict: ${r.verdict}**${r.failure !== "" ? ` -- ${r.failure}` : ""}`,
         "",
-        `Tool \`${r.tool}\`, duration ${mins(r.durationMs)}, cost $${r.costUsd.toFixed(2)}`,
+        `Tool \`${r.tool}\`, agents \`${r.agents}\`${r.model !== "" ? `, model \`${r.model}\`` : ""}, agent work ${mins(r.workMs)}, duration ${mins(r.durationMs)}, cost $${r.costUsd.toFixed(2)}`,
         "",
         "## Pipeline",
         "",

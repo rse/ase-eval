@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+/*
+**  Agentic Software Engineering (ASE)
+**  Copyright (c) 2025-2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+/*  a token-free stand-in of the agent tool "claude" for testing the control flow of the lean
+    agents on the task of the case "fibonacci-fleet": it recognizes the agent by its prompt,
+    and behaves as told by the scenario $FAKE_SCENARIO:
+    - "happy":     implemented and proven at once
+    - "retry":     the first implementation is wrong, the second one is right
+    - "exhausted": every implementation is wrong
+    - "blocked":   the implementer asks the user
+    - "evidence":  the prover claims a proof without evidence
+    - "crash":     the implementer fails without any answer
+    - "conflict":  the target branch gets a conflicting change during the proof  */
+
+import * as fs   from "node:fs"
+import * as cp   from "node:child_process"
+import * as path from "node:path"
+
+const argv   = process.argv.slice(2)
+const prompt = argv[argv.length - 1]
+if (argv.includes("--version")) {
+    console.log("0.0.0 (fake)")
+    process.exit(0)
+}
+const scenario = process.env.FAKE_SCENARIO
+const emit = (ev) => console.log(JSON.stringify(ev))
+const say  = (text) => emit({ type: "assistant", message: { content: [ { type: "text", text } ] } })
+const end  = (ok = true) => {
+    emit({ type: "result", subtype: ok ? "success" : "error", is_error: !ok, num_turns: 1, duration_ms: 1, total_cost_usd: 0, usage: { output_tokens: 1 } })
+    process.exit(ok ? 0 : 1)
+}
+fs.appendFileSync(path.join(process.env.FAKE_STATE, "prompts.log"), `${JSON.stringify({ argv })}\n`)
+emit({ type: "system", subtype: "init", session_id: "fake", model: "fake" })
+
+const good = "import sys\na = sys.argv[1:]\nif len(a) != 1:\n    print('fibonacci: usage: fibonacci.py N', file=sys.stderr)\n    sys.exit(1)\n" +
+    "if not (a[0].isascii() and a[0].isdigit()):\n    print('fibonacci: invalid count: ' + a[0], file=sys.stderr)\n    sys.exit(1)\n" +
+    "sys.set_int_max_str_digits(0) if hasattr(sys, 'set_int_max_str_digits') else None\nx, y = 0, 1\nfor _ in range(int(a[0])):\n    print(x)\n    x, y = y, x + y\n"
+
+if (/^Implement the task plan/.test(prompt)) {
+    if (scenario === "blocked") {
+        say("The plan needs a decision.\nBLOCKED: Should F(0) be printed?")
+        end()
+    }
+    else if (scenario === "crash")
+        end(false)
+    const dir    = /directory (\S+) \(a Git/.exec(prompt)[1]
+    const second = prompt.includes("<evidence>")
+    const wrong  = scenario === "exhausted" || (scenario === "retry" && !second)
+    fs.writeFileSync(path.join(dir, "fibonacci.py"), wrong ? `${good}# wrong ${Date.now()}\nprint(1)\n` : good)
+    cp.execSync(/^ {4}(cd .* IMPLEMENTED)$/m.exec(prompt)[1], { stdio: "ignore" })
+    say("Implemented.")
+}
+else if (/^Check independently/.test(prompt)) {
+    const dir = /checked out in (\S+)\. Run/.exec(prompt)[1]
+    const out = cp.execSync("python3 fibonacci.py 10", { cwd: dir, encoding: "utf8" }).trim().split("\n").join(" ")
+    const ok  = out === "0 1 1 2 3 5 8 13 21 34"
+    if (scenario === "conflict") {
+        fs.writeFileSync("fibonacci.py", "print('someone else')\n")
+        cp.execSync("git add fibonacci.py && git commit -qm foreign")
+    }
+    if (scenario !== "evidence")
+        say(`POINT Smoke: ${ok ? "PASS" : "FAIL"} python3 fibonacci.py 10 printed ${out}\nPOINT Error: PASS exit code 1`)
+    say(`PROOF VERDICT: ${ok ? "PROVEN" : "REFUTED"}`)
+}
+else if (/stopped with conflicts/.test(prompt)) {
+    const dir = /conflicts in (\S+)\. You/.exec(prompt)[1]
+    fs.writeFileSync(path.join(dir, "fibonacci.py"), good)
+    cp.execSync("git add fibonacci.py && git commit -qm merged", { cwd: dir })
+    cp.execSync(/(cd \S+ && ase task status \S+ INTEGRATED)/.exec(prompt)[1], { stdio: "ignore" })
+    say("Resolved.")
+}
+else
+    say("OK")
+end()

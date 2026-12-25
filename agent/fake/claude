@@ -52,8 +52,8 @@ if (scenario === "backlog") {
         say("Implemented.\nIMPLEMENTATION VERDICT: DONE")
     }
     else if (/^Check independently/.test(prompt)) {
-        for (const m of prompt.matchAll(/^-   \[.\] (?:CON|REG|TST): \*\*(.+?)\*\*/gm))
-            say(`POINT ${m[1]}: PASS checked`)
+        for (const m of prompt.matchAll(/^-   \[.\] (CON|REG|TST): \*\*(.+?)\*\*/gm))
+            say(`POINT ${m[1]} ${m[2]}: PASS checked`)
         say("PROOF VERDICT: PROVEN")
     }
     else if (/stopped with conflicts/.test(prompt)) {

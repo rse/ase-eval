@@ -1,0 +1,26 @@
+#   a task handed back with a question is released again, without its old tags and assignee
+skill: ase-fleet
+args: shout
+timeoutSec: 900
+maxAgentTurns: 60
+budget: { maxUsd: 4.00 }
+fixture:
+  git: true
+  setup: setup.sh
+runs: 2
+oracles:
+  - notErrored: true
+  - regex:
+      match: [ "Next: " ]
+      not:
+        - "Next: [\\s\\S]*Next: "
+        - "Next: [^\\n]*\\n\\s*(?!\\s|⧉[^\\n]*skill finished)\\S"
+        - "Next: [^\\n]*\\n\\s*⧉[^\\n]*skill finished[^\\n]*\\n\\s*\\S"
+  - regex: { in: output, match: [ "Next: .*ase agent fleet start" ] }
+  - taskStore: { id: shout, status: PLANNED, count: 1 }
+  - check:
+      label: "no assignee, no tag of an agent, and no request for a review is left, but the foreign tag is"
+      command: "f=.ase/task/TASK-shout.md; ! grep -qE '^Assignee: *[^ ]' $f && ! grep -qE '^Tags: .*(ase-agent-|fleet-review)' $f && grep -qE '^Tags: .*urgent' $f"
+  - check:
+      label: "no commit and no project file was changed"
+      command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""

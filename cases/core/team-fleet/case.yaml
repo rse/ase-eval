@@ -1,6 +1,6 @@
-#   "--fleet" under the task lifecycle "team" is refused before anything happens
-skill: ase-plan
-args: "--fleet shout: add an option --shout"
+#   the task lifecycle "team" is refused before anything happens
+skill: ase-fleet
+args: shout
 timeoutSec: 600
 budget: { maxUsd: 1.50 }
 fixture:
@@ -14,8 +14,8 @@ oracles:
         - "Next: [\\s\\S]*Next: "
         - "Next: [^\\n]*\\n\\s*(?!\\s|⧉[^\\n]*skill finished)\\S"
         - "Next: [^\\n]*\\n\\s*⧉[^\\n]*skill finished[^\\n]*\\n\\s*\\S"
-  - regex: { in: output, match: [ "ERROR: .*--fleet.* requires", "Next: .*lifecycle enterprise" ] }
-  - taskStore: { count: 0 }
+  - regex: { in: output, match: [ "ERROR: the agent fleet requires", "Next: .*lifecycle enterprise" ] }
+  - taskStore: { id: shout, status: PLANNING, count: 1 }
   - check:
       label: "no commit, no project file, and no task plan was changed"
       command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""

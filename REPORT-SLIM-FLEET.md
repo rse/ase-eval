@@ -159,6 +159,10 @@ only the fleet. It uses an ASE with the core commands of pull request #203.
 | `/ase-plan --fleet` | $2.88 | 102 s |
 | slim fleet, to `QUALIFIED` | $0.47 | 30 s |
 
+This was measured before `/ase-plan --fleet` was replaced by two commands, `/ase-plan` and `/ase-fleet`.
+The script now runs these two: $2.12 and 96 s for the plan, $1.33 and 64 s for the handover, and 87 s for the fleet,
+including a review.
+
 This is one successful run of the final version. The plan is now the expensive
 part. Two earlier attempts did not count: in the first, my test configuration was
 wrong. The second ended in `STALLED`, and led to the change described next.

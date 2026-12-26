@@ -282,8 +282,8 @@ Three more scripts test the slim agents:
     70 seconds. The scenarios `ignored` and `locked` need the engine fixes of the
     branch `fleet-engine-fixes` of `ase`
 -   `./run_agent_handoff_test.sh [<ase-root>]`: the complete way of the user,
-    from `/ase-plan --fleet --review` to `QUALIFIED` (needs the branch
-    `plan-fleet-review` of `ase`)
+    from `/ase-plan` and `/ase-fleet --review` to `QUALIFIED` (needs the branch
+    `core-commands` of `ase`)
 -   `./run_agent_review_test.sh <results-dir> review|fleet`: the review on the last
     task of an earlier run of `minidb-fleet`
 

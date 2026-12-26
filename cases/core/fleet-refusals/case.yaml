@@ -1,0 +1,42 @@
+#   everything "ase-fleet" has to refuse, without touching anything
+stages:
+  - skill: ase-fleet
+    args: "add an option --loud which prints the greeting twice"
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "ERROR: expected a single task", "Next: .*ase-plan" ] }
+  - skill: ase-fleet
+    args: "nosuch"
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "ERROR: no plan to build", "Next: .*ase-plan" ] }
+  - skill: ase-fleet
+    args: "ended"
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "ERROR: task is already finished", "Next: .*ase-plan" ] }
+  - skill: ase-fleet
+    args: "busy"
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "ERROR: task is already in work", "Next: .*ase-tasks" ] }
+  - skill: ase-fleet
+    args: "built"
+    budget: { maxUsd: 1.50 }
+    oracles:
+      - regex: { in: output, match: [ "ERROR: task is already built", "Next: .*ase-check" ] }
+fixture:
+  git: true
+  setup: setup.sh
+runs: 2
+oracles:
+  - regex:
+      not:
+        - "Next: [^\\n]*\\n\\s*(?!\\s|⧉[^\\n]*skill finished)\\S"
+  - check:
+      label: "the plans are unchanged"
+      command: "for id in ended busy built; do diff \"$TMPDIR/$id.orig.md\" .ase/task/TASK-$id.md || exit 1; done"
+  - taskStore: { count: 3 }
+  - check:
+      label: "no commit and no project file was changed"
+      command: "git diff --quiet ase-test-base && test -z \"$(git status --porcelain)\" && test \"$(git rev-parse HEAD)\" = \"$(git rev-parse ase-test-base)\""

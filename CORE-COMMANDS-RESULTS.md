@@ -1,7 +1,45 @@
 # Core Commands: Test Results
 
-Log of the full runs of all `core/*` cases, newest first. The errors found
+Log of the runs of the `core/*` cases, newest first. The errors found
 earlier are described in `CORE-COMMANDS-FINDINGS.md`.
+
+## 2026-12-26: `/ase-fleet` Instead of `/ase-plan --fleet`
+
+**Result: 24 of 24 cases and 44 of 44 runs passed.** Only the cases the change can affect were run:
+all with `/ase-plan`, `/ase-fleet`, or `/ase-tasks`, the refusals of `/ase-build`, and `--help`.
+
+- **Model:** `claude-opus-5-6`
+- **`ase`:** branch `core-commands` with the new command `ase-fleet`
+- **Cases:** `plan-fleet-solo` is now `fleet-solo`, `team-plan-fleet` is now `team-fleet`. New are `fleet-refusals`,
+  `fleet-release`, `fleet-answered`, `fleet-open`, and `tasks-question`.
+- **Cost:** $61.98, including the runs repeated after `/ase-tasks` was changed to show the question of the fleet
+
+| Case | Passed | Duration per run | Cost per run |
+|---|---|---|---|
+| `bogus-option` | 2/2 | 52s, 49s | $0.67, $0.64 |
+| `build-refusals` | 2/2 | 32s, 31s | $0.92, $0.88 |
+| `fleet-answered` | 2/2 | 50s, 48s | $0.82, $0.84 |
+| `fleet-open` | 2/2 | 27s, 24s | $0.61, $0.64 |
+| `fleet-refusals` | 2/2 | 52s, 55s | $1.71, $1.58 |
+| `fleet-release` | 2/2 | 37s, 35s | $0.76, $0.74 |
+| `fleet-solo` | 2/2 | 11s, 12s | $0.41, $0.26 |
+| `help` | 2/2 | 1m 20s, 1m 11s | $1.03, $0.86 |
+| `plan-finished` | 2/2 | 1m 00s, 49s | $0.92, $0.88 |
+| `plan-in-work` | 2/2 | 14s, 19s | $0.31, $0.28 |
+| `plan-quotes` | 2/2 | 57s, 54s | $0.90, $0.87 |
+| `plan-refine` | 2/2 | 1m 11s, 1m 09s | $1.08, $1.07 |
+| `plan-reopen` | 2/2 | 57s, 56s | $0.92, $0.90 |
+| `session-loop` | 1/1 | 5m 40s | $5.41 |
+| `tasks-question` | 2/2 | 32s, 31s | $0.42, $0.42 |
+| `tasks-view` | 2/2 | 30s, 26s | $0.42, $0.40 |
+| `team-finished` | 2/2 | 1m 00s, 1m 05s | $1.32, $1.32 |
+| `team-fleet` | 2/2 | 11s, 11s | $0.26, $0.26 |
+| `team-plan-in-work` | 2/2 | 14s, 14s | $0.28, $0.30 |
+| `team-plan-stalled` | 2/2 | 50s, 47s | $0.87, $0.87 |
+| `team-session-loop` | 1/1 | 5m 12s | $4.99 |
+| `tutorial-fleet` | 1/1 | 7m 03s | $6.08 |
+| `tutorial-look` | 2/2 | 1m 42s, 1m 42s | $2.24, $2.20 |
+| `tutorial-loop` | 1/1 | 6m 28s | $6.40 |
 
 ## 2026-12-23, 12:56 to 13:27
 

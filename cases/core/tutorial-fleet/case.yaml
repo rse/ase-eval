@@ -1,12 +1,21 @@
 #   step 6 of the tutorial: release a plan to the agent fleet, let a real implementer
-#   agent build it (in the diagnostic check of the first stage), then check and ship it
+#   agent build it (in the diagnostic check of the second stage), then check and ship it
 stages:
   - skill: ase-plan
-    args: "--fleet shout: add an option --shout which prints the greeting in upper case"
+    args: "shout: add an option --shout which prints the greeting in upper case"
     timeoutSec: 1500
     maxAgentTurns: 100
     budget: { maxUsd: 8.00 }
     turns: { simulator: scripted, script: answers.yaml, maxTurns: 8 }
+    oracles:
+      - taskStore: { id: shout, status: DRAFTED }
+      - regex: { in: output, match: [ "Next: .*ase-build.*ase-fleet" ] }
+  - skill: ase-fleet
+    args: shout
+    timeoutSec: 900
+    maxAgentTurns: 60
+    budget: { maxUsd: 4.00 }
+    turns: { simulator: scripted, script: answers.yaml, maxTurns: 4 }
     oracles:
       - taskStore: { id: shout, status: PLANNED }
       - check:

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 ##
 ##  run_agent_handoff_test.sh -- test the complete way of the user: only
-##  "/ase-plan --fleet <change>" is run, and the lean agents implement and prove
-##  the plan on their own, up to the status QUALIFIED (burns about $4 of tokens)
+##  "/ase-plan --fleet --review <change>" is run, and the slim agents
+##  implement, prove, and review it, up to the status QUALIFIED (burns about $5 of tokens)
 ##
 ##  Usage: ./run_agent_handoff_test.sh [<ase-root> [<sandbox>]]
 ##
@@ -14,7 +14,6 @@
 
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-lean="$(cd "$here/../.ase/agents" && pwd)"
 root="$(cd "${1:-$here/..}" && pwd)"
 [[ -f "$root/plugin/skills/ase-plan/SKILL.md" ]] || { echo "ERROR: no skill \"ase-plan\" in $root" >&2; exit 2; }
 [[ -f "$root/tool/dst/ase.js" ]]                 || { echo "ERROR: $root/tool is not built" >&2; exit 2; }
@@ -48,11 +47,10 @@ finish () {
 [[ "$reuse" == 1 ]] || { ase setup install --dev --tool claude && git init -q && source "$here/cases/core/_base/init.sh" && hello_built; } \
     > "$box/setup.log" 2>&1 || { tail -5 "$box/setup.log"; finish 2; }
 set +e
-mkdir -p .ase/agents && cp -R "$lean/." .ase/agents/
 
 #   the only step of the user
 [[ "$reuse" == 1 ]] || ASE_HEADLESS=true claude -p --output-format json --permission-mode auto --max-budget-usd 8 \
-    "/ase:ase-plan --fleet shout: add an option --shout which prints the greeting in upper case" \
+    "/ase:ase-plan --fleet --review shout: add an option --shout which prints the greeting in upper case" \
     < /dev/null > "$box/plan.json"
 node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
     console.log(`plan:   $${r.total_cost_usd.toFixed(2)}, ${Math.round(r.duration_ms / 1000)} s`)' "$box/plan.json"
@@ -66,9 +64,9 @@ default:
     parallel: 1
     timeout:  15m
 
-lean-implementer:
+slim-implementer:
 
-lean-prover:
+slim-qualifier:
 EOF
 start=$SECONDS
 ase agent fleet start > "$box/fleet-start.log" 2>&1 || { cat "$box/fleet-start.log"; finish 1; }
@@ -76,12 +74,15 @@ for (( i = 0; i < 300; i++ )); do
     [[ "$(key Status)" =~ ^(QUALIFIED|STALLED|DECLINED)$ ]] && break
     sleep 3
 done
-echo "fleet:  status $(key Status) after $(( SECONDS - start )) s"
+echo "fleet:  status $(key Status) after $(( SECONDS - start )) s, tags \"$(key Tags)\""
+ase task load shout > "$box/task.md"
+cp .ase/agent/fleet.log "$box/fleet.log"
+node "$here/agent/attachment.mjs" "$box/task.md" review
 
 #   the result on the branch of the change set
 branch="$(key Changeset | sed 's/^branch://')"
 git worktree add -q --detach "$box/result" "${branch:-cs-shout}" &&
-    [[ "$(key Status)" == QUALIFIED ]] &&
+    [[ "$(key Status)" == QUALIFIED && "$(key Tags)" == *ase-agent-qualifier-review:approved* ]] &&
     [[ "$(node "$box/result/src/hello.js" --shout Ada)" == "HELLO, ADA!" ]] &&
     [[ "$(node "$box/result/src/hello.js" Ada)" == "Hello, Ada!" ]] &&
     { echo "PASS"; finish 0; }

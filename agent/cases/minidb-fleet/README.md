@@ -2,7 +2,7 @@ agent/minidb-fleet
 ==================
 
 `ase agent fleet` end-to-end test, runner `backlog`: the big case for comparing
-the built-in with the lean agents. The fleet builds `minidb`, a small SQL
+the built-in with the slim agents. The fleet builds `minidb`, a small SQL
 database in pure Python, from seven dependent tasks, where each one starts from
 the merged result of its predecessors (`After:`):
 
@@ -29,8 +29,8 @@ the first stuck task.
 
 ```sh
 ./agent/cases/minidb-fleet/verify.sh
-node agent/ase-agent-test.mts --case minidb-fleet --agents lean    --timeout 60m --max-cost-usd 45
+node agent/ase-agent-test.mts --case minidb-fleet --agents slim    --timeout 60m --max-cost-usd 45
 node agent/ase-agent-test.mts --case minidb-fleet --agents builtin --timeout 60m --max-cost-usd 70
 ```
 
-A run takes 45 to 105 minutes and costs $16 to $46, see `REPORT-LEAN-FLEET-BIG.md`.
+A run takes 45 to 105 minutes and costs $16 to $46, see `REPORT-SLIM-FLEET-BIG.md`.

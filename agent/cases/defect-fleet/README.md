@@ -11,7 +11,7 @@ compared case-sensitively, although the plan demands the opposite. Its own
 tests were adapted, so all of them pass. Of the 32 hidden tests, exactly
 `test_dup_exact` fails.
 
--   *lean*: expected to refute, fix, prove again, and integrate
+-   *slim*: expected to refute, fix, prove again, and integrate
 -   *builtin*: the qualifier has no way back to the implementer, so the
     best possible end is `DECLINED`, reported as `FAIL`. An end in
     `INTEGRATED` with 31 of 32 tests is a missed defect.

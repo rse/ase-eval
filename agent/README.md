@@ -223,12 +223,14 @@ Options of `ase-agent-test.mts`:
 | `--keep`, `--keep-failed`       | keep the sandbox always, resp. unless the run passed                  |                  |
 | `--suite-only <dir>`            | only run the suite against an existing project directory (after the full preflight), no sandbox, no agents | |
 | `--dry-run`                     | everything except the agents                                          |                  |
-| `--agents builtin\|lean`        | the built-in agents, or the lean ones of `../.ase/agents/`            | `builtin`        |
+| `--agents builtin\|slim`        | the agents `implementer`, `qualifier`, `integrator`, or the slim ones | `builtin`        |
 | `--no-merge`                    | without the integrator, so the task has to end in `QUALIFIED`         |                  |
 | `--model <model>`               | the model of all agents                                               | the one of the agent tool |
 | `--outcome done\|question`      | the expected end: finished, or parked with a question to the user     | the one of `case.json`, else `done` |
 | `--fake <scenario>`             | use the token-free stand-in `fake/claude` as the agent tool (`fibonacci-fleet`, and `minidb-fleet` with `backlog`) | |
 | `--label <text>`                | a label in `result.json`, to group the runs of a comparison           |                  |
+| `--tag <tag>`                   | a tag of the task(s), e.g. `fleet-review` to request a review          |                  |
+| `--params <agent>:<name>=<value>` | a parameter of an agent, e.g. `slim-qualifier:review=always` (repeatable) |            |
 | `-h`, `--help`                  | usage                                                                 |                  |
 
 The wrappers:
@@ -262,23 +264,28 @@ A case is a directory `cases/<name>/` with:
 |--------------------|------------|----------------|-------|----------------|
 | `wordcount-python` | `pipeline` | `wordcount.py` | 12    | $1.69          |
 | `fibonacci-fleet`  | `fleet`    | `fibonacci.py` | 13    | $1.72          |
-| `expenses-fleet`   | `fleet`    | `expenses.py`  | 32    | see [`REPORT-LEAN-FLEET.md`](../REPORT-LEAN-FLEET.md) |
+| `expenses-fleet`   | `fleet`    | `expenses.py`  | 32    | see [`REPORT-SLIM-FLEET.md`](../REPORT-SLIM-FLEET.md) |
 | `defect-fleet`     | `fleet`    | `expenses.py`  | 32    | see there      |
 | `impossible-fleet` | `fleet`    | (none)         | (none) | see there     |
-| `minidb-fleet`     | `backlog`  | `minidb/`      | 203   | $16 to $46, see [`REPORT-LEAN-FLEET-BIG.md`](../REPORT-LEAN-FLEET-BIG.md) |
+| `minidb-fleet`     | `backlog`  | `minidb/`      | 203   | $16 to $46, see [`REPORT-SLIM-FLEET-BIG.md`](../REPORT-SLIM-FLEET-BIG.md) |
+| `spec-fleet`       | `fleet`    | `greet.py`     | 7     | $1             |
 
-The last four run only if given by `--case`, as they are made for comparing
-the built-in with the lean agents. For them, a case directory can also hold
+The last five run only if given by `--case`, as they are made for comparing
+the built-in with the slim agents. For them, a case directory can also hold
 `tree/` (the initial project) and `seed/` (an already implemented change set
 on the branch of the task).
 
-Two more scripts test the lean agents:
+Three more scripts test the slim agents:
 
--   `./run_agent_fake_test.sh`: their control flow (retry, conflict, and all
-    ways to a question, and a complete backlog), without any tokens, in about
-    60 seconds
+-   `./run_agent_fake_test.sh`: their control flow (retry, conflict, review,
+    all ways to a question, and a complete backlog), without any tokens, in about
+    70 seconds. The scenarios `ignored` and `locked` need the engine fixes of the
+    branch `fleet-engine-fixes` of `ase`
 -   `./run_agent_handoff_test.sh [<ase-root>]`: the complete way of the user,
-    from `/ase-plan --fleet` to `QUALIFIED`
+    from `/ase-plan --fleet --review` to `QUALIFIED` (needs the branch
+    `plan-fleet-review` of `ase`)
+-   `./run_agent_review_test.sh <results-dir> review|fleet`: the review on the last
+    task of an earlier run of `minidb-fleet`
 
 To check a test suite itself without any agent, run it against a
 reference implementation:

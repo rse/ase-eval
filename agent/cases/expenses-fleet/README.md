@@ -2,7 +2,7 @@ agent/expenses-fleet
 ====================
 
 `ase agent fleet` end-to-end test, runner `fleet`: the non-trivial case for
-comparing the built-in with the lean agents. The task `expenses` has a plan
+comparing the built-in with the slim agents. The task `expenses` has a plan
 with 33 points (a CSV importer with German formats, exchange rates,
 duplicates, categories, budgets, and a package of several modules). Generic
 steps and pass criteria: [`agent/README.md`](../../README.md).
@@ -14,5 +14,5 @@ steps and pass criteria: [`agent/README.md`](../../README.md).
 
 ```sh
 node agent/ase-agent-test.mts --case expenses-fleet --agents builtin --max-cost-usd 20
-node agent/ase-agent-test.mts --case expenses-fleet --agents lean
+node agent/ase-agent-test.mts --case expenses-fleet --agents slim
 ```

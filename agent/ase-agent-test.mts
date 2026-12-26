@@ -34,18 +34,18 @@ let caseCfg: CaseConfig = { task: "", tasks: [], program: "", runner: "pipeline"
     status it has to leave the task in, and its fleet options  */
 interface Stage { kind: string, args: string[], fleet: string[], from: string, expect: string }
 
-/*  the built-in agents, and the lean agents of ".ase/agents/" of the ASE working copy  */
+/*  the default agents, and the slim agents  */
 const pipelines: Record<string, Stage[]> = {
     builtin: [
         { kind: "implementer", args: [ "--params", "effort-wait=false" ], fleet: [ "params:", "    effort-wait: false" ], from: "PLANNED",     expect: "IMPLEMENTED" },
         { kind: "qualifier",   args: [ "--mode", "qualify" ],             fleet: [ "mode:     qualify" ],                 from: "IMPLEMENTED", expect: "QUALIFIED"   },
         { kind: "integrator",  args: [ "--mode", "squash" ],              fleet: [ "mode:     squash" ],                  from: "QUALIFIED",   expect: "INTEGRATED"  }
     ],
-    lean: [
-        { kind: "lean-implementer", args: [], fleet: [ "params:", "    escalate-to: tester" ], from: "PLANNED",     expect: "IMPLEMENTED" },
-        { kind: "lean-prover",      args: [], fleet: [ "params:", "    escalate-to: tester", "    notify: 'echo \"$ASE_EVENT $ASE_TASK_ID\" >> .ase/agent/notify.log'" ],
+    slim: [
+        { kind: "slim-implementer", args: [], fleet: [ "params:", "    escalate-to: tester" ], from: "PLANNED",     expect: "IMPLEMENTED" },
+        { kind: "slim-qualifier",      args: [], fleet: [ "params:", "    escalate-to: tester", "    notify: 'echo \"$ASE_EVENT $ASE_TASK_ID\" >> .ase/agent/notify.log'" ],
             from: "IMPLEMENTED", expect: "QUALIFIED" },
-        { kind: "lean-integrator",  args: [], fleet: [ "params:", "    escalate-to: tester" ], from: "QUALIFIED",   expect: "INTEGRATED"  }
+        { kind: "slim-integrator",  args: [], fleet: [ "params:", "    escalate-to: tester" ], from: "QUALIFIED",   expect: "INTEGRATED"  }
     ]
 }
 let pipeline: Stage[] = pipelines.builtin
@@ -66,6 +66,8 @@ const { values: opts } = util.parseArgs({
         "fake":         { type: "string",  default: "" },
         "outcome":      { type: "string",  default: "" },
         "label":        { type: "string",  default: "" },
+        "tag":          { type: "string",  default: "" },
+        "params":       { type: "string",  default: [], multiple: true },
         "keep":         { type: "boolean", default: false },
         "keep-failed":  { type: "boolean", default: false },
         "dry-run":      { type: "boolean", default: false },
@@ -76,7 +78,8 @@ const { values: opts } = util.parseArgs({
 if (opts.help) {
     process.stdout.write(
         "usage: node agent/ase-agent-test.mts [--case <name>] [--tool claude|copilot|codex]\n" +
-        "       [--agents builtin|lean] [--no-merge] [--model <model>] [--fake <scenario>] [--outcome done|question] [--label <text>]\n" +
+        "       [--agents builtin|slim] [--no-merge] [--model <model>] [--fake <scenario>] [--outcome done|question] [--label <text>]\n" +
+        "       [--tag <tag>] [--params <agent>:<name>=<value> ...]\n" +
         "       [--timeout <duration>] [--max-cost-usd <usd>] [--keep|--keep-failed] [--dry-run]\n" +
         "       [--suite-only <project-dir>]\n")
     process.exit(0)
@@ -181,8 +184,18 @@ const preflight = async (): Promise<string[]> => {
 
     /*  the agents: without the merging, the task has to end in "QUALIFIED"  */
     if (!Object.hasOwn(pipelines, opts.agents))
-        throw new InfraError(`invalid --agents "${opts.agents}" (expected "builtin" or "lean")`)
+        throw new InfraError(`invalid --agents "${opts.agents}" (expected "builtin" or "slim")`)
     pipeline = pipelines[opts.agents].filter((stage) => !opts["no-merge"] || stage.expect !== "INTEGRATED")
+
+    /*  the additional parameters of the agents (after "params:", which all but the default qualifier and integrator have)  */
+    for (const param of opts.params) {
+        const m     = /^([a-z-]+):([a-z-]+)=([\w.,-]+)$/.exec(param)
+        const stage = pipeline.find((stage) => stage.kind === m?.[1])
+        if (m === null || stage === undefined || !stage.fleet.includes("params:"))
+            throw new InfraError(`invalid --params "${param}"`)
+        stage.fleet.push(`    ${m[2]}: "${m[3]}"`)
+        stage.args.push("--params", `${m[2]}=${m[3]}`)
+    }
     if (opts.fake !== "" && !fs.existsSync(path.join(here, "fake", "claude")))
         throw new InfraError("no fake agent tool \"fake/claude\" found")
     if (!fs.existsSync(path.join(repoRoot, "tool", "dst", "ase.js")))
@@ -436,7 +449,7 @@ const runPipeline = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStrea
             agent: stage.kind, ...usageOf(stage.kind), exit: r.code, timedOut: r.timedOut, durationMs: Date.now() - t0,
             costUsd, status: state.status, tags: state.tags, expect: stage.expect,
             pass: r.code === 0 && !r.timedOut && !/:failed\b/.test(state.tags)
-                && (state.status === stage.expect || (opts.agents === "lean" && state.status === "PLANNED" && before !== "PLANNED"))
+                && (state.status === stage.expect || (opts.agents === "slim" && state.status === "PLANNED" && before !== "PLANNED"))
         }
         usages.delete(stage.kind)
         result.steps.push(step)
@@ -737,8 +750,6 @@ const main = async (): Promise<number> => {
         const tree = path.join(caseDir, "tree")
         if (fs.existsSync(tree))
             await fs.promises.cp(tree, sb.project, { recursive: true })
-        if (opts.agents === "lean")
-            await fs.promises.cp(path.join(repoRoot, ".ase", "agents"), path.join(sb.project, ".ase", "agents"), { recursive: true })
         await must("git add",    git(sb, [ "add", ".gitignore", ...(fs.existsSync(tree) ? await fs.promises.readdir(tree) : []) ]))
         await must("git commit", git(sb, [ "commit", "--no-verify", "-m", "initial commit" ]))
         await must("ase task lifecycle", ase(sb, [ "task", "lifecycle", "enterprise" ]))
@@ -749,9 +760,11 @@ const main = async (): Promise<number> => {
         await must("ase config set",     ase(sb, [ "config", "set", "project.task.default.source",    "branch:master" ]))
         await must("ase config set",     ase(sb, [ "config", "set", "project.task.default.changeset", "branch:cs-{id}" ]))
         await must("ase config set",     ase(sb, [ "config", "set", "project.task.default.target",    "branch:master" ]))
-        for (const task of caseCfg.tasks)
+        for (const task of caseCfg.tasks) {
+            const text = await fs.promises.readFile(path.join(caseDir, caseCfg.runner === "backlog" ? `tasks/${task}.md` : "task.md"), "utf8")
             await must("ase task save",  ase(sb, [ "task", "save", "--create", task ],
-                { input: await fs.promises.readFile(path.join(caseDir, caseCfg.runner === "backlog" ? `tasks/${task}.md` : "task.md"), "utf8") }))
+                { input: opts.tag === "" ? text : text.replace(/^Status:.*$/m, (line) => `${line}\nTags:      ${opts.tag}`) }))
+        }
         if (caseCfg.runner === "backlog")
             result.tasks = caseCfg.tasks.map((task) => ({ task, status: "PLANNED", tags: "", claimedMs: 0, doneMs: 0, retries: 0, questions: 0,
                 agents: {}, costUsd: 0, commit: "", lines: 0, merged: [], suite: null }))
@@ -862,17 +875,19 @@ const main = async (): Promise<number> => {
         result.checks.push({ name: "working copy clean on master", pass: branch === "master" && dirty === "",
             detail: `branch ${branch}${dirty !== "" ? `, changes: ${dirty.split("\n").join("; ")}` : ""}` })
 
-        /*  check that the task board shows what the lean agents did  */
-        if (opts.agents === "lean") {
+        /*  check that the task board shows what the slim agents did  */
+        if (opts.agents === "slim") {
             const open   = plan.split("\n").filter((line) => /^-\s+\[[ ?/]\]/.test(line)).length
             const needed = caseCfg.outcome === "question" ? [ "agent" ] : [ "agent", "changeset", "proof" ]
             result.checks.push({ name: "task board trail", pass: needed.every((kind) => attached(kind))
                 && (caseCfg.outcome === "question" || open === 0) && !/:active\b/.test(final.tags),
                 detail: `${result.trail.filter((status, i, all) => status !== all[i - 1]).join(" > ")}, ${open} points open, ` +
-                    `attached: ${[ "agent", "changeset", "proof", "question" ].filter((kind) => attached(kind)).join(", ")}` })
+                    `attached: ${[ "agent", "changeset", "proof", "review", "question" ].filter((kind) => attached(kind)).join(", ")}` })
         }
 
         /*  collect the final artifacts  */
+        if (opts.fake !== "")
+            await fs.promises.copyFile(path.join(sb.root, "prompts.log"), path.join(resultsDir, "prompts.log"))
         await fs.promises.writeFile(path.join(resultsDir, "task.md"),
             (await ase(sb, [ "task", "load", caseCfg.task ])).stdout, "utf8")
         await fs.promises.writeFile(path.join(resultsDir, "git.log"),

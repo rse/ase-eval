@@ -1,12 +1,18 @@
-Lean Agents for `ase agent fleet`
+Slim Agents for `ase agent fleet`
 =================================
 
 Date: 2026-12-25. Model of all runs: `claude-opus-5-6`, Claude Code 2.1.358.
 ASE: 2.2.2 (`7bc66e75`) plus the branch `lean-fleet`.
 
+> **Names:** During the measurements, the slim agents were called *lean*, and were definition
+> files in `.ase/agents/` (`lean-implementer`, `lean-prover`, `lean-integrator`). Since then
+> they are part of ASE as `slim-implementer`, `slim-qualifier`, and `slim-integrator` (branch
+> `slim-fleet`), with the same prompts plus one safety rule. "Built-in" means the agents
+> `implementer`, `qualifier`, and `integrator` here. The raw data keeps the old names.
+
 > **Update of 2026-12-26:** A much larger test, an SQL database from seven tasks, is in
-> [`REPORT-LEAN-FLEET-BIG.md`](REPORT-LEAN-FLEET-BIG.md). The proposals 1 and 2 below are
-> implemented on the branch `lean-fleet` since then. The numbers here were measured
+> [`REPORT-SLIM-FLEET-BIG.md`](REPORT-SLIM-FLEET-BIG.md). The proposals 1 and 2 below are
+> implemented on the branch `fleet-engine-fixes` since then. The numbers here were measured
 > before, without any change of `tool/`.
 
 ## Result
@@ -17,21 +23,21 @@ same tasks:
 
 -   **Cost:** 68% less on the large task ($4.15 to $1.31), 83% and 84% less on the two small ones.
 -   **Time:** 53% less on the large task (6.6 to 3.1 minutes), 70% and 74% less on the small ones.
--   **Quality:** no hidden test lost (all 9 lean and all 9 built-in runs passed every test).
--   **Defects:** a seeded defect was found and fixed in 3 of 3 lean runs. The
+-   **Quality:** no hidden test lost (all 9 slim and all 9 built-in runs passed every test).
+-   **Defects:** a seeded defect was found and fixed in 3 of 3 slim runs. The
     built-in agents merged it in 2 of 3 runs, and stopped in the other one.
 -   **Upstream:** nothing in `tool/` or `plugin/` had to change for these results.
-    The agents are 510 lines of agent definitions in `.ase/agents/`. But one gap of
+    The agents were 510 lines of agent definitions in `.ase/agents/` when measured. But one gap of
     the engine had to be closed before relying on "it calls the user if needed":
     see proposals 1 and 2, which are implemented by now.
 
 Without the merge step (the default end), the saving on the large task is
 smaller: 65% of the cost and 57% of the time (one run each). The built-in
-integrator alone costs about $1.20 per task, and the lean one next to nothing.
+integrator alone costs about $1.20 per task, and the slim one next to nothing.
 
 ## What an Agent Needs After the Plan
 
-| Need | Built-in fleet | Lean fleet |
+| Need | Built-in fleet | Slim fleet |
 |---|---|---|
 | Claim a task, own branch, commit, change set on the task | yes (engine) | same engine, unchanged |
 | Implement the plan | skill `ase-task-implement` | short prompt with the plan in it |
@@ -56,21 +62,21 @@ PLANNED -> IMPLEMENTING -> IMPLEMENTED -> QUALIFYING -> QUALIFIED [-> INTEGRATIN
                                               +--> DECLINED (question)
 ```
 
--   **`lean-implementer`** gets the plan in its prompt, and on a retry also the
+-   **`slim-implementer`** gets the plan in its prompt, and on a retry also the
     evidence. It ends with `BLOCKED: <question>` only if the plan contradicts
     itself, or something is missing. The engine sets the status from its verdict.
--   **`lean-prover`** works in a detached worktree. The engine hook refuses the
+-   **`slim-qualifier`** works in a detached worktree. The engine hook refuses the
     verdict `PROVEN` if a point failed, or if any claim has no evidence, so the
     model cannot simply assert success.
--   **`lean-integrator`** is the switch for auto-merge: with its section in
+-   **`slim-integrator`** is the switch for auto-merge: with its section in
     `fleet.yaml` the task ends in `INTEGRATED`, without it in `QUALIFIED`.
 
 Only agents are affected. The skills of an interactive session are unchanged.
-Usage and a sample `fleet.yaml`: `.ase/agents/lean/README.md`.
+Usage and a sample `fleet.yaml`: `docs/slim-fleet.md` of `ase`.
 
 ## Numbers
 
-Three runs each, one at a time, auto-merge on. The lean agents were changed after
+Three runs each, one at a time, auto-merge on. The slim agents were changed after
 the first comparison (see "Two Versions"), so their numbers come from a second
 round about an hour after the built-in ones, on the same machine and model. Mean, and in
 brackets the lowest and highest run. "Time" is the work of the fleet, without the
@@ -79,28 +85,28 @@ setup of the sandbox.
 | Case | Agents | Tests passed | Cost | Time (min) |
 |---|---|---|---|---|
 | `expenses-fleet` (33 points) | built-in | 32/32, 3 of 3 runs | $4.15 [4.04-4.22] | 6.6 [6.2-6.9] |
-| | lean | 32/32, 3 of 3 runs | **$1.31** [0.97-1.91] | **3.1** [2.4-4.5] |
+| | slim | 32/32, 3 of 3 runs | **$1.31** [0.97-1.91] | **3.1** [2.4-4.5] |
 | `fibonacci-fleet` | built-in | 13/13, 3 of 3 runs | $2.87 [2.81-2.94] | 3.0 [2.5-3.5] |
-| | lean | 13/13, 3 of 3 runs | **$0.49** [0.44-0.58] | **0.9** [0.7-1.0] |
+| | slim | 13/13, 3 of 3 runs | **$0.49** [0.44-0.58] | **0.9** [0.7-1.0] |
 | `wordcount-python` | built-in | 12/12, 3 of 3 runs | $2.98 [2.97-2.98] | 2.9 [2.8-3.0] |
-| | lean | 12/12, 3 of 3 runs | **$0.49** [0.47-0.51] | **0.8** [0.7-0.8] |
+| | slim | 12/12, 3 of 3 runs | **$0.49** [0.47-0.51] | **0.8** [0.7-0.8] |
 
-The most expensive lean run is always far below the cheapest built-in one. The run
+The most expensive slim run is always far below the cheapest built-in one. The run
 for $1.91 is one with a retry: the prover found that absurdly large budget numbers
 (like `1e99999999999999999999`) ended in a traceback instead of the error line the
 plan demands. That is a real violation, but a rare one, and no hidden test covers
-it. The repair and the second proof cost about $0.83. Without a retry, the lean
+it. The repair and the second proof cost about $0.83. Without a retry, the slim
 runs cost $0.97 and $1.06.
 
 ### Where the Saving Comes From (`expenses-fleet`, Means)
 
-| Step | Built-in | Lean |
+| Step | Built-in | Slim |
 |---|---|---|
 | Implement | $1.97, 281 s, 17.3 turns, 35.6k tokens | $0.76, 124 s, 4.7 turns, 15.6k tokens |
 | Check | $0.89, 57 s, 7.0 turns, 5.9k tokens | $0.55, 54 s, 3.7 turns, 5.0k tokens |
 | Merge | $1.29, 54 s, 15.3 turns, 5.5k tokens | below $0.01, 3 s, 1 turn |
 
-The lean means include the retry.
+The slim means include the retry.
 
 -   Fewer turns: the plan is in the prompt, so no turn is spent on loading,
     option parsing, and status output, and each turn re-reads the context.
@@ -112,7 +118,7 @@ The lean means include the retry.
 | Agents | End | Cost | Time |
 |---|---|---|---|
 | built-in | `QUALIFIED`, 32/32 | $2.80 | 5.5 min |
-| lean | `QUALIFIED`, 32/32 | $0.98 | 2.3 min |
+| slim | `QUALIFIED`, 32/32 | $0.98 | 2.3 min |
 
 ### A Defect in the Change Set (`defect-fleet`, Three Runs Each)
 
@@ -122,10 +128,10 @@ compared case-sensitively, against the plan. The tests of the change set pass.
 | Agents | Run 1 | Run 2 | Run 3 | Mean cost |
 |---|---|---|---|---|
 | built-in | stopped (`DECLINED`) | **defect merged** (31/32) | **defect merged** (31/32) | $1.73 |
-| lean | fixed, merged (32/32) | fixed, merged (32/32) | fixed, merged (32/32) | $1.05 |
+| slim | fixed, merged (32/32) | fixed, merged (32/32) | fixed, merged (32/32) | $1.05 |
 
 In built-in run 3, the review even looked at the defective line, and
-reported it as a cosmetic redundancy (severity LOW). The lean prover executed
+reported it as a cosmetic redundancy (severity LOW). The slim prover executed
 the point and saw `20.00` instead of `10.00`. The mean cost of the built-in
 agents includes the run that stopped early ($0.92).
 
@@ -134,9 +140,9 @@ agents includes the run that stopped early ($0.92).
 | Agents | End | Question to the user | Cost |
 |---|---|---|---|
 | built-in | 2 times `STALLED`, 1 time implemented and then `DECLINED` | never | $1.84 (run 3; unknown for the others) |
-| lean | 3 times `STALLED` | 3 of 3 | $0.18 each, 13 s |
+| slim | 3 times `STALLED` | 3 of 3 | $0.18 each, 13 s |
 
-The question of a lean run: *"Should players with equal scores share a rank (as in
+The question of a slim run: *"Should players with equal scores share a rank (as in
 CON "Ties"), or should every player get a unique rank (as in DOM "Unique Ranks")?"*
 
 The test driver ends the fleet once the task is parked. So built-in runs 1 and 2
@@ -151,13 +157,13 @@ only the fleet. It uses an ASE with the core commands of pull request #203.
 | Step | Cost | Time |
 |---|---|---|
 | `/ase-plan --fleet` | $2.88 | 102 s |
-| lean fleet, to `QUALIFIED` | $0.47 | 30 s |
+| slim fleet, to `QUALIFIED` | $0.47 | 30 s |
 
 This is one successful run of the final version. The plan is now the expensive
 part. Two earlier attempts did not count: in the first, my test configuration was
 wrong. The second ended in `STALLED`, and led to the change described next.
 
-### Two Versions of the Lean Agents
+### Two Versions of the Slim Agents
 
 In the first version, the implementer set its status itself by calling `ase`. In
 the handoff test it did so inside its worktree, which created an `.ase` directory
@@ -188,13 +194,13 @@ The first two close real gaps. The others are improvements.
     and the change set is not committed. From the code, this also affects the
     built-in agents, but it was not reproduced with them. Fix: add the exclusion only
     if `git check-ignore -q .ase` says it is not ignored. The scenario
-    `--case fibonacci-fleet --agents lean --fake ignored` failed before, and passes now.
+    `--case fibonacci-fleet --agents slim --fake ignored` failed before, and passes now.
 2.  **Done: let the engine ask the user, also if it fails itself.** If the claim, the
     preparation, or the commit fails in the engine, the hook `settle` does not run.
-    The task is parked, but nobody gets a question. The lean agents cannot fix this
+    The task is parked, but nobody gets a question. The slim agents cannot fix this
     from outside. Proposal: always run `settle`, with the reason of the failure.
-3.  **Ship the lean agents as built-in definitions**, selected by for example
-    `ase agent fleet init --lean`. Today every project has to copy `.ase/agents/`.
+3.  **Done: ship the slim agents with ASE** (branch `slim-fleet`), selected by their names in
+    `.ase/fleet.yaml`. Before, every project had to copy the definition files.
 4.  **Make "back to the implementer" and "ask the user" settings of a definition**
     (`retries`, `escalate-to`, `notify`). Then the built-in agents profit as well.
 5.  **Allow a step without the agent tool.** The engine refuses an empty fan-out
@@ -213,7 +219,7 @@ The first two close real gaps. The others are improvements.
     and the MCP tools. One measurement each.
 
 Relation to pull request #171 (minimal `ase-code-edit` and `ase-task-implement`):
-it stays useful for interactive sessions, and the lean agents do not depend on it.
+it stays useful for interactive sessions, and the slim agents do not depend on it.
 A fleet with the built-in agents on top of #171 was not measured.
 
 ## Limits
@@ -241,17 +247,17 @@ A fleet with the built-in agents on top of #171 was not measured.
 ```sh
 ./run_agent_fake_test.sh                                                          # no tokens
 node agent/ase-agent-test.mts --case expenses-fleet --agents builtin --max-cost-usd 20
-node agent/ase-agent-test.mts --case expenses-fleet --agents lean
-node agent/ase-agent-test.mts --case expenses-fleet --agents lean --no-merge
-node agent/ase-agent-test.mts --case defect-fleet     --agents lean
-node agent/ase-agent-test.mts --case impossible-fleet --agents lean
+node agent/ase-agent-test.mts --case expenses-fleet --agents slim
+node agent/ase-agent-test.mts --case expenses-fleet --agents slim --no-merge
+node agent/ase-agent-test.mts --case defect-fleet     --agents slim
+node agent/ase-agent-test.mts --case impossible-fleet --agents slim
 ./run_agent_handoff_test.sh <ase-root with the core commands>
 ```
 
 The raw data is in `results/agent-2026-12-25T*/` (`result.json`, `fleet.log`,
 `task.md`), with a label in
 `result.json`: `main` and `second` for the built-in agents and the first version of
-the lean ones, and `final` for the numbers above. The directory
+the slim ones, and `final` for the numbers above. The directory
 is not part of the repository.
 
 Cost of all runs for this report, including the pilots and repeated runs: about $75

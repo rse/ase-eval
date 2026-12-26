@@ -5,7 +5,7 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-/*  a token-free stand-in of the agent tool "claude" for testing the control flow of the lean
+/*  a token-free stand-in of the agent tool "claude" for testing the control flow of the slim
     agents on the task of the case "fibonacci-fleet": it recognizes the agent by its prompt,
     and behaves as told by the scenario $FAKE_SCENARIO:
     - "happy":     implemented and proven at once
@@ -17,6 +17,8 @@
     - "ignored":   the changeset worktree gets an ".ase" directory, which the project ignores
     - "locked":    the engine cannot commit the change set, because of a locked Git index
     - "backlog":   each task of the case "minidb-fleet" gets the SQLite-based reference
+    - "defect":    the review finds a severe defect once, which the implementer then fixes
+    - "stuck":     the review finds a severe defect each time
     - "conflict":  the target branch gets a conflicting change during the proof  */
 
 import * as fs   from "node:fs"
@@ -77,6 +79,8 @@ if (/^Implement the task plan/.test(prompt)) {
     const dir    = /directory (\S+) \(a Git/.exec(prompt)[1]
     const second = prompt.includes("<evidence>")
     const wrong  = scenario === "exhausted" || (scenario === "retry" && !second)
+    if (scenario === "defect" || scenario === "stuck")
+        fs.appendFileSync(path.join(dir, "NOTES.md"), second && prompt.includes("FINDING SEVERE Overflow") ? "fixed\n" : "defect\n")
     fs.writeFileSync(path.join(dir, "fibonacci.py"), wrong ? `${good}# wrong ${Date.now()}\nprint(1)\n` : good)
     if (scenario === "ignored") {
         fs.appendFileSync(path.join(dir, ".gitignore"), ".ase/\n")
@@ -98,6 +102,13 @@ else if (/^Check independently/.test(prompt)) {
     if (scenario !== "evidence")
         say(`POINT Smoke: ${ok ? "PASS" : "FAIL"} python3 fibonacci.py 10 printed ${out}\nPOINT Error: PASS exit code 1`)
     say(`PROOF VERDICT: ${ok ? "PROVEN" : "REFUTED"}`)
+}
+else if (/^Review the change set/.test(prompt)) {
+    const dir   = /checked out in (\S+)\. Run/.exec(prompt)[1]
+    const notes = path.join(dir, "NOTES.md")
+    const fixed = !fs.existsSync(notes) || fs.readFileSync(notes, "utf8").includes("fixed")
+    const bad   = scenario === "stuck" || !fixed
+    say(`${bad ? "FINDING SEVERE Overflow: fibonacci.py:9, expected 1, actual 2\n" : ""}FINDING MINOR Name: fibonacci.py:2\nREVIEW VERDICT: ${bad ? "REJECT" : "APPROVE"}`)
 }
 else if (/stopped with conflicts/.test(prompt)) {
     const dir = /conflicts in (\S+)\. You/.exec(prompt)[1]

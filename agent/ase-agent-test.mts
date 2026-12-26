@@ -699,9 +699,24 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
 /*  main procedure  */
 const main = async (): Promise<number> => {
     const started    = Date.now()
-    const stamp      = new Date().toISOString().replace(/[:.]/g, "-")
-    const resultsDir = path.join(harnessRoot, "results", `agent-${stamp}-${opts.case}`)
-    await fs.promises.mkdir(resultsDir, { recursive: true })
+
+    /*  a results directory of its own, also for runs started in the same millisecond  */
+    const results = path.join(harnessRoot, "results")
+    await fs.promises.mkdir(results, { recursive: true })
+    let resultsDir = ""
+    while (resultsDir === "") {
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-")
+        const dir   = path.join(results, `agent-${stamp}-${opts.case}`)
+        try {
+            await fs.promises.mkdir(dir)
+            resultsDir = dir
+        }
+        catch (err: unknown) {
+            if ((err as NodeJS.ErrnoException).code !== "EEXIST")
+                throw err
+            await new Promise((resolve) => setTimeout(resolve, 1))
+        }
+    }
     const result: Result = {
         case: opts.case, tool: opts.tool, verdict: "ERROR", failure: "",
         steps: [], suite: null, checks: [], costUsd: 0, durationMs: 0, results: resultsDir, sandbox: "",

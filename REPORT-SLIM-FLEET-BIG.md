@@ -12,6 +12,10 @@ ASE: 2.2.2 (`7bc66e75`) plus the branch `lean-fleet`. Case: `agent/cases/minidb-
 
 This continues [`REPORT-SLIM-FLEET.md`](REPORT-SLIM-FLEET.md), which used small programs.
 
+> **Update:** Both fleets were run once more later that day, on a newer ASE. This time, the built-in agents finished,
+> too. So they finished 1 of 4 runs, and the slim agents 4 of 5. The numbers below are those of the
+> first series, see "The Later Run" for the new ones.
+
 ## Result
 
 The fleet gets seven released plans which depend on each other, and has to build
@@ -140,6 +144,33 @@ A user of the built-in fleet would reopen db7 with the findings, and probably ge
 finished database for a few dollars more. This was not measured, as the rule was
 not to help. The numbers therefore say "unattended", not "impossible".
 
+## The Later Run
+
+One more run of each fleet, as part of the [regression run](REPORT-REGRESSION-2026-12-26.md), with the installed ASE
+`af93d336`, the same model, and without the review. Both ran at the same time, next to other tests, so the times are
+less exact.
+
+| | Built-in | Slim |
+|---|---|---|
+| End | **finished** | finished |
+| Tasks merged | 7 of 7 | 7 of 7 |
+| Hidden tests | 203/203 | 203/203 |
+| Cost | $44.39 | **$18.33** |
+| Time | 88.6 min | **51.7 min** |
+| Same work only (tasks 1 to 6) | $36.71, 70.6 min | **$15.52, 43.0 min** |
+| Retries | - | 1 (db2) |
+| Failed checks of `crash.py` | 5 of 13 | 6 of 13 |
+
+-   **The built-in agents can finish.** Their reviewer approved db7 this time, so whether they
+    finish depends on that one verdict.
+-   **The approval was no proof of quality.** The approved version has the kind of defect for which the earlier ones were
+    rejected: a crash in the middle of a commit can make the file unreadable. So the built-in reviewer is no guarantee either.
+-   **The slim agents merged this kind of defect again,** as in run 6b.
+-   **The saving is confirmed:** 59% of the cost and 42% of the time for the entire database.
+
+Over both series, a run costs $45.02 and 95 min with the built-in agents (4 runs), and $18.15 and 48 min
+with the slim ones (4 finished runs).
+
 ## The Review After the Proof
 
 Added after the runs above, because of the defect in run 6b. With the parameter `review` of
@@ -233,7 +264,7 @@ exactly the kind of question the slim fleet must not ask.
 
 ## Limits
 
--   **Three full runs per fleet, one project, one model.** The direction is clear, as the
+-   **Four full runs per fleet, one project, one model.** The direction is clear, as the
     most expensive slim run costs less than half of the cheapest built-in one. The
     exact percentages are not.
 -   **Given plans.** All runs start from the same, very precise plans (147 points).

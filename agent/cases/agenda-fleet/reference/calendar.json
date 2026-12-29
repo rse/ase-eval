@@ -1,0 +1,25 @@
+{
+    "timezone": "Europe/Berlin",
+    "events": [
+        {
+            "id":       "standup",
+            "title":    "Team Standup",
+            "start":    "2026-03-02T09:00",
+            "duration": "30m",
+            "rule":     { "freq": "weekly", "weekdays": [ "MO", "WE" ] },
+            "except":   [ "2026-03-11T09:00" ]
+        },
+        {
+            "id":       "review",
+            "title":    "Review with New York",
+            "start":    "2026-03-04T03:00",
+            "timezone": "America/New_York"
+        },
+        {
+            "id":       "fair",
+            "title":    "Trade Fair",
+            "start":    "2026-03-10",
+            "duration": "2d"
+        }
+    ]
+}

@@ -269,8 +269,11 @@ A case is a directory `cases/<name>/` with:
 | `impossible-fleet` | `fleet`    | (none)         | (none) | see there     |
 | `minidb-fleet`     | `backlog`  | `minidb/`      | 203   | $16 to $46, see [`REPORT-SLIM-FLEET-BIG.md`](../REPORT-SLIM-FLEET-BIG.md) |
 | `spec-fleet`       | `fleet`    | `greet.py`     | 7     | $1             |
+| `logstats-fleet`   | `fleet`    | `logstats.py`  | 66    | $1.20 to $3    |
+| `agenda-fleet`     | `fleet`    | `agenda.py`    | 70    | $1.40 to $3.30 |
+| `jobqueue-fleet`   | `fleet`    | `jobqueue.py`  | 68    | $1.40 to $2.60 |
 
-The last five run only if given by `--case`, as they are made for comparing
+The last eight run only if given by `--case`, as they are made for comparing
 the built-in with the slim agents. For them, a case directory can also hold
 `tree/` (the initial project) and `seed/` (an already implemented change set
 on the branch of the task).

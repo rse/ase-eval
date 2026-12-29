@@ -1,0 +1,8 @@
+203.0.113.7 - - [05/Mar/2026:08:12:01 +0100] "GET / HTTP/1.1" 200 5120 "-" "Mozilla/5.0 (X11; Linux x86_64)"
+203.0.113.7 - - [05/Mar/2026:08:12:02 +0100] "GET /assets/site.css?v=12 HTTP/1.1" 200 18211 "https://example.org/" "Mozilla/5.0 (X11; Linux x86_64)"
+198.51.100.23 - alice [05/Mar/2026:08:47:39 +0100] "POST /api/v1/orders HTTP/1.1" 201 342 "-" "curl/8.9.1"
+198.51.100.23 - alice [05/Mar/2026:08:47:41 +0100] "GET /api/v1/orders/17 HTTP/1.1" 200 911 "-" "curl/8.9.1"
+192.0.2.99 - - [05/Mar/2026:10:03:12 +0100] "GET /wp-login.php HTTP/1.1" 404 162 "-" "-"
+192.0.2.99 - - [05/Mar/2026:10:03:13 +0100] "-" 408 - "-" "-"
+203.0.113.7 - - [05/Mar/2026:10:15:55 +0100] "GET /assets/site.css?v=12 HTTP/1.1" 304 - "https://example.org/" "Mozilla/5.0 (X11; Linux x86_64)"
+203.0.113.8 - - [05/Mar/2026:11:20:00 +0100] "GET /search?q=blue+shoes HTTP/2.0" 500 77 "https://example.org/" "Say \"hello\"/1.0"

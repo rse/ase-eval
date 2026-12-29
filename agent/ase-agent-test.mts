@@ -50,6 +50,10 @@ const pipelines: Record<string, Stage[]> = {
 }
 let pipeline: Stage[] = pipelines.builtin
 
+/*  the tasks of a backlog already contained in the project of "--start", and its commit  */
+let earlier: string[] = []
+let startCommit       = ""
+
 /*  an infrastructure failure (exit code 2), as opposed to a test failure (exit code 1)  */
 class InfraError extends Error {}
 
@@ -63,6 +67,9 @@ const { values: opts } = util.parseArgs({
         "agents":       { type: "string",  default: "builtin" },
         "no-merge":     { type: "boolean", default: false },
         "model":        { type: "string",  default: "" },
+        "model-of":     { type: "string",  default: [], multiple: true },
+        "only":         { type: "string",  default: "" },
+        "start":        { type: "string",  default: "" },
         "fake":         { type: "string",  default: "" },
         "outcome":      { type: "string",  default: "" },
         "repo":         { type: "boolean", default: false },
@@ -82,7 +89,8 @@ if (opts.help) {
         "usage: node agent/ase-agent-test.mts [--case <name>] [--tool claude|copilot|codex]\n" +
         "       [--agents builtin|slim] [--no-merge] [--model <model>] [--fake <scenario>] [--label <text>]\n" +
         "       [--outcome done|question|unfinished] [--repo] [--release]\n" +
-        "       [--tag <tag>] [--params <agent>:<name>=<value> ...]\n" +
+        "       [--tag <tag>] [--params <agent>:<name>=<value> ...] [--model-of <agent>=<model> ...]\n" +
+        "       [--only <task> --start <project.tar.gz>]\n" +
         "       [--timeout <duration>] [--max-cost-usd <usd>] [--keep|--keep-failed] [--dry-run]\n" +
         "       [--suite-only <project-dir>]\n")
     process.exit(0)
@@ -198,6 +206,27 @@ const preflight = async (): Promise<string[]> => {
             throw new InfraError(`invalid --params "${param}"`)
         stage.fleet.push(`    ${m[2]}: "${m[3]}"`)
         stage.args.push("--params", `${m[2]}=${m[3]}`)
+    }
+
+    /*  a model of its own for an agent, instead of the one of "--model"  */
+    for (const param of opts["model-of"]) {
+        const m     = /^([a-z-]+)=([\w.:[\]-]+)$/.exec(param)
+        const stage = pipeline.find((stage) => stage.kind === m?.[1])
+        if (m === null || stage === undefined)
+            throw new InfraError(`invalid --model-of "${param}"`)
+        stage.fleet.push(`model: "${m[2]}"`)
+        stage.args.push("--model", m[2])
+    }
+
+    /*  only a single task of a backlog, on the project of an earlier run right before this task  */
+    if ((opts.only !== "") !== (opts.start !== "") || (opts.only !== "" && (cfg.runner !== "backlog" || !tasks.includes(opts.only))))
+        throw new InfraError("--only <task> and --start <project.tar.gz> need each other, and a case with the runner \"backlog\"")
+    if (opts.start !== "" && !fs.existsSync(opts.start))
+        throw new InfraError(`invalid --start "${opts.start}"`)
+    if (opts.only !== "") {
+        earlier       = tasks.slice(0, tasks.indexOf(opts.only))
+        caseCfg.task  = opts.only
+        caseCfg.tasks = [ opts.only ]
     }
     if ((opts.repo || opts.release) && (caseCfg.runner !== "fleet" || opts.agents !== "slim"))
         throw new InfraError("--repo and --release need a case with the runner \"fleet\", and --agents slim")
@@ -512,7 +541,7 @@ const relayAgents = async (sb: Sandbox): Promise<string[] | null> => {
 /*  the predecessors of a task of a backlog  */
 const taskAfter = (task: string): string[] =>
     /^After:\s*(.*)$/m.exec(fs.readFileSync(path.join(caseDir, "tasks", `${task}.md`), "utf8"))?.[1]
-        .split(",").map((id) => id.trim()).filter((id) => id !== "") ?? []
+        .split(",").map((id) => id.trim()).filter((id) => id !== "" && !earlier.includes(id)) ?? []
 
 /*  verify a backlog: after each merge, the suite tests of all tasks merged so far (the test
     modules "test_<task prefix>" and the classes "Test<Task prefix>Random" of "test_random"),
@@ -522,6 +551,15 @@ const verifyBacklog = async (sb: Sandbox, result: Result, python: string[]): Pro
     const passed = new Set<string>()
     const lost   = new Set<string>()
     await fs.promises.mkdir(old)
+
+    /*  the database file of the state before, which the states after it still have to open  */
+    if (earlier.length > 0) {
+        const dir = path.join(sb.root, "state-start")
+        await must("git worktree", git(sb, [ "worktree", "add", "--quiet", "--detach", dir, startCommit ]))
+        for (const id of earlier.map((id) => id.split("-")[0]).filter((id) => id !== "db1"))
+            await exec(python[0], [ ...python.slice(1), "-m", caseCfg.program, path.join(old, `${id}.db`) ], { cwd: dir, env: sb.env, timeout: 60 * 1000,
+                input: "CREATE TABLE old (a INTEGER, b REAL, c TEXT); INSERT INTO old VALUES (1, 1.5, 'a'), (NULL, NULL, 'b');" })
+    }
     for (const task of result.tasks.filter((task) => task.commit !== "").sort((a, b) => a.doneMs - b.doneMs)) {
         const dir = path.join(sb.root, `state-${task.task}`)
         await must("git worktree", git(sb, [ "worktree", "add", "--quiet", "--detach", dir, task.commit ]))
@@ -628,7 +666,7 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
                 if (now.status === "INTEGRATED" && !/:active\b/.test(now.tags)) {
                     task.doneMs = Date.now() - t0
                     task.commit = (await must("git rev-parse", git(sb, [ "rev-parse", "master" ]))).trim()
-                    task.merged = result.tasks.filter((other) => other.commit !== "").map((other) => other.task)
+                    task.merged = [ ...earlier, ...result.tasks.filter((other) => other.commit !== "").map((other) => other.task) ]
                 }
                 else if (statusDead.test(now.status) || /:failed\b/.test(now.tags))
                     result.failure = `task "${task.task}" is stuck: ${now.status}${now.tags !== "" ? ` [${now.tags}]` : ""}`
@@ -780,7 +818,12 @@ const main = async (): Promise<number> => {
             dirty the working copy), but not all of ".ase/", as the agents explicitly exclude
             ".ase" in Git pathspecs, which Git refuses for an ignored path  */
         await fs.promises.writeFile(path.join(sb.project, ".gitignore"), ".ase/task/\n", "utf8")
-        const tree = path.join(caseDir, "tree")
+        let tree = path.join(caseDir, "tree")
+        if (opts.start !== "") {
+            tree = path.join(sb.root, "start")
+            await fs.promises.mkdir(tree)
+            await must("tar", exec("tar", [ "xzf", path.resolve(opts.start), "--exclude=.ase", "-C", tree ], { env: sb.env }))
+        }
         if (fs.existsSync(tree))
             await fs.promises.cp(tree, sb.project, { recursive: true })
         await must("git add",    git(sb, [ "add", ".gitignore", ...(fs.existsSync(tree) ? await fs.promises.readdir(tree) : []) ]))
@@ -803,7 +846,8 @@ const main = async (): Promise<number> => {
         await must("ase config set",     ase(sb, [ "config", "set", "project.task.default.changeset", "branch:cs-{id}" ]))
         await must("ase config set",     ase(sb, [ "config", "set", "project.task.default.target",    "branch:master" ]))
         for (const task of caseCfg.tasks) {
-            const text = await fs.promises.readFile(path.join(caseDir, caseCfg.runner === "backlog" ? `tasks/${task}.md` : "task.md"), "utf8")
+            const plan = await fs.promises.readFile(path.join(caseDir, caseCfg.runner === "backlog" ? `tasks/${task}.md` : "task.md"), "utf8")
+            const text = opts.only !== "" ? plan.replace(/^After:.*\n/m, "") : plan
             await must("ase task save",  ase(sb, [ "task", "save", "--create", task ],
                 { input: opts.tag === "" ? text : text.replace(/^Status:.*$/m, (line) => `${line}\nTags:      ${opts.tag}`) }))
         }
@@ -820,6 +864,7 @@ const main = async (): Promise<number> => {
         await must("git add",    git(sb, [ "add", "--all" ]))
         await must("git commit", git(sb, [ "commit", "--no-verify", "-m", "ASE project setup" ]))
         const untracked = (await git(sb, [ "status", "--porcelain" ])).stdout.trim()
+        startCommit = (await must("git rev-parse", git(sb, [ "rev-parse", "master" ]))).trim()
         if (untracked !== "")
             throw new InfraError(`working copy not clean after project setup: ${untracked.split("\n").join("; ")}`)
 
@@ -978,6 +1023,7 @@ const main = async (): Promise<number> => {
             (await ase(sb, [ "task", "load", caseCfg.task ])).stdout, "utf8")
         await fs.promises.writeFile(path.join(resultsDir, "git.log"),
             (await git(sb, [ "log", "--all", "--graph", "--stat", "--format=%h %d %s" ])).stdout, "utf8")
+        await exec("git", [ "archive", "--format=tar.gz", "-o", path.join(resultsDir, "project.tar.gz"), "master" ], { cwd: sb.project, env: sb.env })
         const program = path.join(sb.project, caseCfg.program)
         if (fs.existsSync(program))
             await fs.promises.copyFile(program, path.join(resultsDir, caseCfg.program))

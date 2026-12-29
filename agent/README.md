@@ -226,7 +226,9 @@ Options of `ase-agent-test.mts`:
 | `--agents builtin\|slim`        | the agents `implementer`, `qualifier`, `integrator`, or the slim ones | `builtin`        |
 | `--no-merge`                    | without the integrator, so the task has to end in `QUALIFIED`         |                  |
 | `--model <model>`               | the model of all agents                                               | the one of the agent tool |
-| `--outcome done\|question`      | the expected end: finished, or parked with a question to the user     | the one of `case.json`, else `done` |
+| `--outcome done\|question\|unfinished` | the expected end: finished, parked with a question to the user, or merged, but with a failed finishing | the one of `case.json`, else `done` |
+| `--repo`                        | the slim agents work on a temporary clone of an origin, with a task store server (runner `fleet`) |  |
+| `--release`                     | release a parked task once, by the command its question tells (runner `fleet`) |                 |
 | `--fake <scenario>`             | use the token-free stand-in `fake/claude` as the agent tool (`fibonacci-fleet`, and `minidb-fleet` with `backlog`) | |
 | `--label <text>`                | a label in `result.json`, to group the runs of a comparison           |                  |
 | `--tag <tag>`                   | a tag of the task(s), e.g. `fleet-review` to request a review          |                  |
@@ -282,8 +284,11 @@ Three more scripts test the slim agents:
 
 -   `./run_agent_fake_test.sh`: their control flow (retry, conflict, review,
     all ways to a question, and a complete backlog), without any tokens, in about
-    70 seconds. The scenarios `ignored` and `locked` need the engine fixes of the
-    branch `fleet-engine-fixes` of `ase`
+    two minutes. The scenarios `ignored` and `locked` need ASE 2.2.3. The scenarios `unpublished` (the origin
+    rejects the push of the merge), `unconfirmed`, and `unrecorded` (the recording of
+    the merge fails after resp. before it is saved, by the stand-in `fake/ase`) check
+    that a task is merged exactly once, and that the user is told the truth about it.
+    The first two need the branch `fix-slim-settle` of `ase`
 -   `./run_agent_handoff_test.sh [<ase-root>]`: the complete way of the user,
     from `/ase-plan` and `/ase-fleet --review` to `QUALIFIED` (needs the branch
     `core-commands` of `ase`)

@@ -29,6 +29,7 @@ run exhausted exhausted question &
 run blocked   blocked   question &
 run evidence  evidence  question &
 run crash     crash     question &
+wait
 run ignored   ignored   done     &
 run locked    locked    question &
 run backlog   backlog   done     --case minidb-fleet &
@@ -39,7 +40,13 @@ run never     happy     done     --params slim-qualifier:review=never --tag flee
 run defect    defect    done     --tag fleet-review &
 run stuck     stuck     question --tag fleet-review &
 run refuted   exhausted question --tag fleet-review &
+wait
 run checks    happy     done     --params slim-implementer:review=true --params slim-implementer:analyze=true --params slim-implementer:lint=true &
+run early       early       question   &
+run published   happy       done       --repo &
+run unpublished unpublished unfinished --repo &
+run unconfirmed unconfirmed unfinished &
+run unrecorded  unrecorded  done       --release &
 wait
 
 #   the prompts the agents have sent: <name> <pattern> <expected number>
@@ -63,7 +70,7 @@ prompts checks   'ase-code-lint --auto'    1
 
 worst=0
 for name in happy qualified retry conflict exhausted blocked evidence crash ignored locked backlog \
-    reviewed always never defect stuck refuted checks; do
+    reviewed always never defect stuck refuted checks early published unpublished unconfirmed unrecorded; do
     if [[ "$(cat "$logs/$name.rc")" == 0 && ! -s "$logs/$name.prompts" ]]; then
         echo "PASS  $name: $(grep -o 'task board trail: [^,]*' "$logs/$name.log" | sed 's/.*trail: //')"
     else

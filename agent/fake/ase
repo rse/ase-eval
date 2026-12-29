@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+##
+##  a stand-in of "ase" in front of the real one, which passes everything on to it, but lets the
+##  recording of the first merge ("ase task status <id> INTEGRATED") fail, as told by $FAKE_SCENARIO:
+##  - "unconfirmed": the status is saved, but the command fails nevertheless
+##  - "unrecorded":  the command fails, and the status is not saved
+##
+real="$(dirname "$(readlink -f "$0")")/../../../tool/bin/ase"
+if [[ "$1 $2 $4" == "task status INTEGRATED" && "${FAKE_SCENARIO:-}" == un* && ! -e "$FAKE_STATE/failed" ]]; then
+    case "$FAKE_SCENARIO" in
+        unconfirmed ) touch "$FAKE_STATE/failed"; "$real" "$@"; echo "fake: response lost" >&2; exit 1 ;;
+        unrecorded  ) touch "$FAKE_STATE/failed"; echo "fake: service not reachable" >&2; exit 1 ;;
+    esac
+fi
+exec "$real" "$@"

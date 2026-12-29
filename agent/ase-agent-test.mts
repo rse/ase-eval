@@ -27,7 +27,7 @@ const aseBin      = path.join(repoRoot, "tool", "bin", "ase")
     the agents have to produce, and how the agents run ("pipeline": one agent after the
     other in the foreground, "fleet": all agents together via "ase agent fleet", "backlog":
     a fleet on the several dependent tasks "tasks" of the directory "tasks/", in merge order)  */
-interface CaseConfig { task: string, tasks: string[], program: string, runner: "pipeline" | "fleet" | "backlog", outcome: "done" | "question" }
+interface CaseConfig { task: string, tasks: string[], program: string, runner: "pipeline" | "fleet" | "backlog", outcome: "done" | "question" | "unfinished" }
 let caseCfg: CaseConfig = { task: "", tasks: [], program: "", runner: "pipeline", outcome: "done" }
 
 /*  an agent of the pipeline, with the status it claims a task in, the
@@ -65,6 +65,8 @@ const { values: opts } = util.parseArgs({
         "model":        { type: "string",  default: "" },
         "fake":         { type: "string",  default: "" },
         "outcome":      { type: "string",  default: "" },
+        "repo":         { type: "boolean", default: false },
+        "release":      { type: "boolean", default: false },
         "label":        { type: "string",  default: "" },
         "tag":          { type: "string",  default: "" },
         "params":       { type: "string",  default: [], multiple: true },
@@ -78,7 +80,8 @@ const { values: opts } = util.parseArgs({
 if (opts.help) {
     process.stdout.write(
         "usage: node agent/ase-agent-test.mts [--case <name>] [--tool claude|copilot|codex]\n" +
-        "       [--agents builtin|slim] [--no-merge] [--model <model>] [--fake <scenario>] [--outcome done|question] [--label <text>]\n" +
+        "       [--agents builtin|slim] [--no-merge] [--model <model>] [--fake <scenario>] [--label <text>]\n" +
+        "       [--outcome done|question|unfinished] [--repo] [--release]\n" +
         "       [--tag <tag>] [--params <agent>:<name>=<value> ...]\n" +
         "       [--timeout <duration>] [--max-cost-usd <usd>] [--keep|--keep-failed] [--dry-run]\n" +
         "       [--suite-only <project-dir>]\n")
@@ -180,7 +183,7 @@ const preflight = async (): Promise<string[]> => {
         || (cfg.runner !== "pipeline" && cfg.runner !== "fleet" && cfg.runner !== "backlog"))
         throw new InfraError(`case "${opts.case}": "case.json" needs "task" (id) or "tasks" (ids), "program" (file), ` +
             "and \"runner\" (\"pipeline\", \"fleet\", or \"backlog\")")
-    caseCfg = { task: tasks[0], tasks, program: cfg.program, runner: cfg.runner, outcome: opts.outcome === "question" ? "question" : cfg.outcome ?? "done" }
+    caseCfg = { task: tasks[0], tasks, program: cfg.program, runner: cfg.runner, outcome: opts.outcome === "question" || opts.outcome === "unfinished" ? opts.outcome : cfg.outcome ?? "done" }
 
     /*  the agents: without the merging, the task has to end in "QUALIFIED"  */
     if (!Object.hasOwn(pipelines, opts.agents))
@@ -196,6 +199,8 @@ const preflight = async (): Promise<string[]> => {
         stage.fleet.push(`    ${m[2]}: "${m[3]}"`)
         stage.args.push("--params", `${m[2]}=${m[3]}`)
     }
+    if ((opts.repo || opts.release) && (caseCfg.runner !== "fleet" || opts.agents !== "slim"))
+        throw new InfraError("--repo and --release need a case with the runner \"fleet\", and --agents slim")
     if (opts.fake !== "" && !fs.existsSync(path.join(here, "fake", "claude")))
         throw new InfraError("no fake agent tool \"fake/claude\" found")
     if (!fs.existsSync(path.join(repoRoot, "tool", "dst", "ase.js")))
@@ -470,12 +475,13 @@ const runPipeline = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStrea
 
 /*  the fleet configuration: the agents of the pipeline, plus the agent relay owned by
     the fleet (per-user, i.e., isolated by the sandbox HOME, on a free port it allocates)  */
-const fleetConfig = (): string => [
+const fleetConfig = (sb: Sandbox): string => [
     "relay:",
     "default:",
     `    tool:     ${opts.tool}`,
     `    timeout:  ${opts.timeout}`,
     "    parallel: 1",
+    ...(opts.repo ? [ `    repo:     ${path.join(sb.root, "origin.git")}`, `    tempdir:  ${path.join(sb.root, "temp")}` ] : []),
     ...(opts.model !== "" ? [ `    model:    ${opts.model}` ] : []),
     ...pipeline.flatMap((stage) => [ `${stage.kind}:`, ...stage.fleet.map((line) => `    ${line}`) ]),
     ""
@@ -604,6 +610,7 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
     const reached  = new Map<string, number>()
     const deadline = t0 + (caseCfg.runner === "backlog" ? 6 : 3) * timeoutMs
     let last       = ""
+    let released   = false
     let state: { status: string, tags: string }
     for (;;) {
         await drain()
@@ -652,7 +659,18 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
         /*  the integrator settles its tags (and attachments) after the final status  */
         if (state.status === pipeline[pipeline.length - 1].expect && !/:active\b/.test(state.tags))
             break
-        if (statusDead.test(state.status) || /:failed\b/.test(state.tags)) {
+
+        /*  optionally release the task once again, exactly by the command the question tells the user  */
+        const asked = state.tags.includes("ase-agent-question") && !/:active\b/.test(state.tags)
+        if (opts.release && !released && asked) {
+            const command = (await ase(sb, [ "task", "load", caseCfg.task ])).stdout.split("\n")
+                .map((line) => line.trim()).filter((line) => line.startsWith("ase task assign ")).pop() ?? "false"
+            log(`releasing task: ${command}`)
+            await must("releasing the task", exec("sh", [ "-c", command ], { cwd: sb.project, env: sb.env, timeout: 60 * 1000 }))
+            released = true
+            continue
+        }
+        if (statusDead.test(state.status) || /:failed\b/.test(state.tags) || (asked && !released)) {
             result.failure = `task left the happy path: ${state.status}${state.tags !== "" ? ` [${state.tags}]` : ""}`
             break
         }
@@ -767,8 +785,17 @@ const main = async (): Promise<number> => {
             await fs.promises.cp(tree, sb.project, { recursive: true })
         await must("git add",    git(sb, [ "add", ".gitignore", ...(fs.existsSync(tree) ? await fs.promises.readdir(tree) : []) ]))
         await must("git commit", git(sb, [ "commit", "--no-verify", "-m", "initial commit" ]))
-        await must("ase task lifecycle", ase(sb, [ "task", "lifecycle", "enterprise" ]))
+
+        /*  agents on a clone need a task store outside of the project (per-user, i.e., isolated by the sandbox HOME)  */
+        if (opts.repo) {
+            await must("ase task store start", ase(sb, [ "task", "store", "start" ]))
+            const store = await fs.promises.readFile(path.join(sb.env.XDG_CONFIG_HOME, "ase", "store.yaml"), "utf8")
+            const value = (key: string) => new RegExp(`^${key}:\\s*["']?([^"'\\s]+)`, "m").exec(store)?.[1] ?? ""
+            await must("ase config set", ase(sb, [ "config", "set", "project.task.store.url",
+                `ase://${value("address") || "127.0.0.1"}:${value("port")}/${value("token")}` ]))
+        }
         await must("ase config set",     ase(sb, [ "config", "set", "project.id", "ase-agent-test" ]))
+        await must("ase task lifecycle", ase(sb, [ "task", "lifecycle", "enterprise" ]))
 
         /*  implement every task on its own branch, instead of the built-in default "worktree"
             (uncommitted in the working copy), so the test covers branches and ASE worktrees  */
@@ -786,7 +813,7 @@ const main = async (): Promise<number> => {
 
         /*  configure the fleet (versioned, like intended for real projects)  */
         if (caseCfg.runner !== "pipeline")
-            await fs.promises.writeFile(path.join(sb.project, ".ase", "fleet.yaml"), fleetConfig(), "utf8")
+            await fs.promises.writeFile(path.join(sb.project, ".ase", "fleet.yaml"), fleetConfig(sb), "utf8")
 
         /*  commit the ASE project files, as any untracked file in the working copy of
             "master" (e.g. ".ase/config.yaml") lets the merge of the integrator fail  */
@@ -805,6 +832,16 @@ const main = async (): Promise<number> => {
             await must("git add",      git(sb, [ "add", "--all" ]))
             await must("git commit",   git(sb, [ "commit", "--no-verify", "--quiet", "-m", "seeded change set" ]))
             await must("git checkout", git(sb, [ "checkout", "--quiet", "master" ]))
+        }
+
+        /*  optionally let the agents work on a temporary clone of an origin (see "--repo" of
+            "ase agent"), while the project just holds the tasks  */
+        if (opts.repo) {
+            const origin = path.join(sb.root, "origin.git")
+            await must("git config",   git(sb, [ "config", "--global", "user.name",  "ASE Agent Test" ]))
+            await must("git config",   git(sb, [ "config", "--global", "user.email", "ase-agent-test@localhost" ]))
+            await must("git clone",    git(sb, [ "clone", "--quiet", "--bare", sb.project, origin ]))
+            await must("git remote",   git(sb, [ "remote", "add", "origin", origin ]))
         }
         const initial = await taskState(sb)
         log(`task "${caseCfg.task}": ${initial.status}`)
@@ -836,6 +873,9 @@ const main = async (): Promise<number> => {
                 task.questions = [ ...plan.matchAll(/^Type: .*kind="question"/gm) ].length
                 await fs.promises.writeFile(path.join(resultsDir, `task-${task.task}.md`), plan, "utf8")
             }
+
+            /*  the claims of the several tasks are interleaved, so only the tasks themselves know their retries  */
+            result.retries = result.tasks.reduce((sum, task) => sum + task.retries, 0)
             result.checks.push({ name: "all tasks integrated", pass: result.tasks.every((task) => task.commit !== ""),
                 detail: `${result.tasks.filter((task) => task.commit !== "").length} of ${result.tasks.length}` })
             result.checks.push({ name: "all suite tests passed", pass: last?.suite?.ok ?? false, detail: last?.suite ? suiteDetail(last.suite) : "not run" })
@@ -851,6 +891,10 @@ const main = async (): Promise<number> => {
                 result.failure = result.checks.filter((check) => !check.pass).map((check) => check.name).join(", ") + " failed"
             return await finish(result, started, resultsDir)
         }
+        if (opts.repo) {
+            await must("git fetch", git(sb, [ "fetch", "--quiet", "origin" ]))
+            await must("git merge", git(sb, [ "merge", "--quiet", "--ff-only", "origin/master" ]))
+        }
         const final    = await taskState(sb)
         const plan     = (await ase(sb, [ "task", "load", caseCfg.task ])).stdout
         const attached = (kind: string) => new RegExp(`^Type: .*kind="${kind}"`, "m").test(plan)
@@ -862,9 +906,22 @@ const main = async (): Promise<number> => {
         if (caseCfg.outcome === "question") {
             /*  an impossible task has to end with a question to the user  */
             result.failure = ""
-            result.checks.push({ name: "task parked", pass: /^(STALLED|DECLINED)$/.test(final.status), detail: final.status })
+            result.checks.push({ name: "task parked", pass: opts.fake === "early" ?
+                final.status === "IMPLEMENTED" && !result.trail.includes("QUALIFYING") : /^(STALLED|DECLINED|DEFERRED)$/.test(final.status), detail: final.status })
             result.checks.push({ name: "question to the user", pass: attached("question") && key("Assignee") === "tester",
                 detail: `question ${attached("question") ? "attached" : "missing"}, assignee "${key("Assignee")}"` })
+        }
+        else if (caseCfg.outcome === "unfinished") {
+            /*  a merge whose finishing failed has to stay recorded, must hold back the successors of
+                the task, and must be told to the user, instead of offering the task for a second merge  */
+            const question = /^Type: .*kind="question"[\s\S]*?(?=^Type: |(?![\s\S]))/m.exec(plan)?.[0] ?? ""
+            result.failure = ""
+            result.checks.push({ name: "task integrated", pass: final.status === "INTEGRATED", detail: final.status })
+            result.checks.push({ name: "successors held back", pass: final.tags.includes("ase-agent-integrator:failed"), detail: final.tags })
+            result.checks.push({ name: "user informed", pass: key("Assignee") === "tester" && /\bis merged\b/.test(question),
+                detail: `question ${question === "" ? "missing" : /\bis merged\b/.test(question) ? "names the merge" : "hides the merge"}, assignee "${key("Assignee")}"` })
+            result.checks.push({ name: "no second merge offered", pass: !/^\s*ase task assign /m.test(question),
+                detail: /^\s*ase task assign .*$/m.exec(question)?.[0].trim() ?? "none" })
         }
         else {
             result.checks.push({ name: `task ${want.toLowerCase()}`, pass: final.status === want, detail: final.status })
@@ -887,15 +944,29 @@ const main = async (): Promise<number> => {
             result.checks.push({ name: "all suite tests passed", pass: result.suite?.ok ?? false,
                 detail: result.suite === null ? `not run (no ${caseCfg.program})` : suiteDetail(result.suite) })
         }
+
+        /*  the agents have to merge exactly once (into the kept branch of the preserved
+            clone, if the merge could not be pushed), as told by the subjects of the commits  */
+        if (opts.fake !== "" && final.status === "INTEGRATED") {
+            const merged = async (cwd: string, ref: string) =>
+                (await exec("git", [ "log", "--format=%s", ref, "--" ], { cwd, env: sb!.env })).stdout.split("\n")
+                    .filter((line) => line.endsWith(` (${caseCfg.task})`)).length
+            const temp   = path.join(sb.root, "temp")
+            const clones = fs.existsSync(temp) ? (await fs.promises.readdir(temp)).map((name) => path.join(temp, name, "clone")) : []
+            const kept   = (await Promise.all(clones.map(async (clone) => merged(clone, `ase-agent-rescue/${caseCfg.task}`))))
+                .reduce((sum, count) => sum + count, 0)
+            const master = await merged(sb.project, "master")
+            result.checks.push({ name: "merged exactly once", pass: master + kept === 1, detail: `${master} on master, ${kept} kept in a clone` })
+        }
         result.checks.push({ name: "working copy clean on master", pass: branch === "master" && dirty === "",
             detail: `branch ${branch}${dirty !== "" ? `, changes: ${dirty.split("\n").join("; ")}` : ""}` })
 
         /*  check that the task board shows what the slim agents did  */
         if (opts.agents === "slim") {
             const open   = plan.split("\n").filter((line) => /^-\s+\[[ ?/]\]/.test(line)).length
-            const needed = caseCfg.outcome === "question" ? [ "agent" ] : [ "agent", "changeset", "proof" ]
+            const needed = caseCfg.outcome !== "done" ? [ "agent" ] : [ "agent", "changeset", "proof" ]
             result.checks.push({ name: "task board trail", pass: needed.every((kind) => attached(kind))
-                && (caseCfg.outcome === "question" || open === 0) && !/:active\b/.test(final.tags),
+                && (caseCfg.outcome !== "done" || open === 0) && !/:active\b/.test(final.tags),
                 detail: `${result.trail.filter((status, i, all) => status !== all[i - 1]).join(" > ")}, ${open} points open, ` +
                     `attached: ${[ "agent", "changeset", "proof", "review", "question" ].filter((kind) => attached(kind)).join(", ")}` })
         }
@@ -936,6 +1007,8 @@ const main = async (): Promise<number> => {
                     await fs.promises.copyFile(fleetLog, path.join(resultsDir, "fleet.log"))
             }
             await ase(sb, [ "service", "stop" ], { timeout: 30 * 1000 })
+            if (opts.repo)
+                await ase(sb, [ "task", "store", "stop" ], { timeout: 30 * 1000 })
             const keep = opts.keep || (opts["keep-failed"] && result.verdict !== "PASS")
             if (keep)
                 log(`sandbox kept: ${sb.root}`)

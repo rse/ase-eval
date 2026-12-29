@@ -157,6 +157,12 @@ for stop in range(1, 400):
         db.execute("ROLLBACK")
     except minidb.Error:
         pass
+    except Exception as error:  # an internal error is a defect, too
+        total += 1
+        bad   += 1
+        detail = detail or f"{type(error).__name__}: {error}"
+        db.close()
+        continue
     found  = db.execute(ROWS)
     total += 1
     if found != before:

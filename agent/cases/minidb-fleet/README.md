@@ -20,6 +20,7 @@ the merged result of its predecessors (`After:`):
     defects has to be found
 -   `crash.py`: checks a finished `minidb` for crash defects beyond the hidden tests
     (written after the runs, from what the reviews of the built-in fleet found)
+-   `speed.py`, `scale.py`: measure the speed of a finished `minidb`, with small resp. large tables
 
 After the fleet stopped, the driver checks out the state after each merge, and
 runs the tests of all tasks merged so far. So the report shows for each task its

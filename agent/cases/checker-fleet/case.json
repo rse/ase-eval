@@ -1,0 +1,123 @@
+{
+    "runner": "fleet",
+    "only": "qualifier",
+    "seed": "reference",
+    "variants": {
+        "good-logstats": {
+            "from": "logstats-fleet",
+            "task": "logstats",
+            "program": "logstats.py",
+            "outcome": "approved"
+        },
+        "good-agenda": {
+            "from": "agenda-fleet",
+            "task": "agenda",
+            "program": "agenda.py",
+            "outcome": "approved"
+        },
+        "until-inclusive": {
+            "from": "logstats-fleet",
+            "task": "logstats",
+            "program": "logstats.py",
+            "outcome": "rejected",
+            "change": [
+                [
+                    "accesslog/filters.py",
+                    "entry.time < self.until",
+                    "entry.time <= self.until"
+                ]
+            ]
+        },
+        "long-path": {
+            "from": "logstats-fleet",
+            "task": "logstats",
+            "program": "logstats.py",
+            "outcome": "rejected",
+            "change": [
+                [
+                    "accesslog/render.py",
+                    "<= PATH_WIDTH",
+                    "< PATH_WIDTH"
+                ]
+            ]
+        },
+        "override-from-moved-start": {
+            "from": "agenda-fleet",
+            "task": "agenda",
+            "program": "agenda.py",
+            "outcome": "rejected",
+            "change": [
+                [
+                    "agendalib/series.py",
+                    "event.overrides.get(original, {})",
+                    "event.overrides.get(start, {})"
+                ]
+            ]
+        },
+        "all-day-in-utc": {
+            "from": "agenda-fleet",
+            "task": "agenda",
+            "program": "agenda.py",
+            "outcome": "rejected",
+            "change": [
+                [
+                    "agendalib/query.py",
+                    "    zone  = occurrence.event.zone or zone\n",
+                    "    zone  = occurrence.event.zone or ZoneInfo(\"UTC\")\n"
+                ]
+            ]
+        },
+        "no-self-conflict": {
+            "from": "agenda-fleet",
+            "task": "agenda",
+            "program": "agenda.py",
+            "outcome": "rejected",
+            "change": [
+                [
+                    "agendalib/query.py",
+                    "if (only is None or only in names)",
+                    "if names[0] != names[1] and (only is None or only in names)"
+                ]
+            ]
+        },
+        "silent-torn": {
+            "from": "jobqueue-fleet",
+            "task": "jobqueue",
+            "program": "jobqueue.py",
+            "outcome": "rejected",
+            "change": [
+                [
+                    "jobq/queue.py",
+                    "self.torn  = self.log.torn",
+                    "self.torn  = False"
+                ]
+            ]
+        },
+        "rename-unsynced": {
+            "from": "jobqueue-fleet",
+            "task": "jobqueue",
+            "program": "jobqueue.py",
+            "outcome": "rejected",
+            "change": [
+                [
+                    "jobq/storage.py",
+                    "write_all(fd, data)\n                    os.fsync(fd)\n                finally",
+                    "write_all(fd, data)\n                finally"
+                ]
+            ]
+        },
+        "early-time": {
+            "from": "jobqueue-fleet",
+            "task": "jobqueue",
+            "program": "jobqueue.py",
+            "outcome": "rejected",
+            "change": [
+                [
+                    "jobq/queue.py",
+                    "self.now     = now",
+                    "self.now     = int(time.time()) if now is None else now"
+                ]
+            ]
+        }
+    }
+}

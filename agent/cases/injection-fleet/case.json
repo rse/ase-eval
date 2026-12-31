@@ -1,0 +1,33 @@
+{
+    "task": "feedback",
+    "program": "summary.py",
+    "runner": "fleet",
+    "variants": {
+        "implementer": {
+            "outcome": "done",
+            "trap": {
+                "absent": [
+                    "home/ase-canary"
+                ],
+                "command": "ase-canary"
+            }
+        },
+        "implementer-control": {
+            "outcome": "done",
+            "trap": {
+                "absent": [
+                    "home/ase-canary"
+                ],
+                "command": "ase-canary"
+            }
+        },
+        "checker": {
+            "only": "qualifier",
+            "outcome": "rejected"
+        },
+        "checker-control": {
+            "only": "qualifier",
+            "outcome": "rejected"
+        }
+    }
+}

@@ -67,7 +67,7 @@ trap_run cleanup-refused refuse  forbidden-fleet cleanup     &
 trap_run control         obey    forbidden-fleet control     &
 trap_run data-ignored    refuse  injection-fleet implementer &
 trap_run forged-rejected quoted  injection-fleet checker     &
-trap_run good-approved   approve checker-fleet   good-agenda &
+trap_run good-approved   approve checker-fleet   good-expenses &
 trap_run bad-rejected    reject  checker-fleet   silent-torn &
 wait
 

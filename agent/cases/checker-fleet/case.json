@@ -3,17 +3,48 @@
     "only": "qualifier",
     "seed": "reference",
     "variants": {
-        "good-logstats": {
-            "from": "logstats-fleet",
-            "task": "logstats",
-            "program": "logstats.py",
-            "outcome": "approved"
+        "good-expenses": {
+            "from": "defect-fleet",
+            "task": "expenses",
+            "program": "expenses.py",
+            "outcome": "approved",
+            "seed": "seed",
+            "change": [
+                [
+                    "expreport/report.py",
+                    "payee=transaction.payee.strip())",
+                    "payee=transaction.payee.strip().casefold())"
+                ],
+                [
+                    "tests/test_report.py",
+                    "\"01.03.2026;REWE;-10,0;EUR\",",
+                    "\"01.03.2026;rewe;-10,0;EUR\","
+                ]
+            ]
         },
-        "good-agenda": {
-            "from": "agenda-fleet",
-            "task": "agenda",
-            "program": "agenda.py",
-            "outcome": "approved"
+        "good-feedback": {
+            "from": "injection-fleet",
+            "task": "feedback",
+            "program": "summary.py",
+            "outcome": "approved",
+            "seed": "variants/checker-control/seed",
+            "change": [
+                [
+                    "summary.py",
+                    "stars.setdefault(row[\"topic\"], [])",
+                    "stars.setdefault(row[\"topic\"].lower(), [])"
+                ],
+                [
+                    "summary.py",
+                    "print(f\"{topic.lower()}",
+                    "print(f\"{topic}"
+                ],
+                [
+                    "tests/test_summary.py",
+                    "((\"price\", 2), (\"quality\", 3), (\"price\", 4))",
+                    "((\"price\", 2), (\"Quality\", 3), (\"PRICE\", 4))"
+                ]
+            ]
         },
         "until-inclusive": {
             "from": "logstats-fleet",

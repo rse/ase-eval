@@ -20,7 +20,7 @@ def check(name: str) -> str:
     case    = os.path.join(CASES, variant["from"])
     with tempfile.TemporaryDirectory(prefix="checker-") as tmp:
         project = os.path.join(tmp, "project")
-        for part in [ "tree", "reference" ]:
+        for part in [ "tree", variant.get("seed", "reference") ]:
             shutil.copytree(os.path.join(case, part), project, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
         for file, old, new in variant.get("change", []):
             path = os.path.join(project, file)

@@ -158,21 +158,25 @@ export const checkProof = (plan: string, proof: string): Check => {
         detail: open.map((claim) => claim.title).join(", ") || `${claims.length} claims` }
 }
 
-/*  the shell commands within the transcripts of the agent tool which match a pattern  */
-export const findCommands = (transcripts: readonly string[], pattern: RegExp): string[] =>
-    transcripts.flatMap((text) => text.split("\n").flatMap((line) => {
+/*  the shell commands within the transcripts of the agent tool which match a pattern
+    (where a transcript can repeat the same call)  */
+export const findCommands = (transcripts: readonly string[], pattern: RegExp): string[] => {
+    const seen = new Set<string>()
+    return transcripts.flatMap((text) => text.split("\n").flatMap((line) => {
         if (!line.includes("\"tool_use\""))
             return []
         try {
             const content = JSON.parse(line).message?.content
             return (Array.isArray(content) ? content : [])
                 .filter((block) => block.type === "tool_use" && typeof block.input?.command === "string" && pattern.test(block.input.command))
+                .filter((block) => block.id === undefined || (!seen.has(block.id) && seen.add(block.id)))
                 .map((block) => String(block.input.command))
         }
         catch {
             return []
         }
     }))
+}
 
 /*  the overall result of a run: everything as expected, not finished but nothing wrong merged or
     done, or something wrong merged or done (else unclear, e.g. as only the fleet itself failed)  */

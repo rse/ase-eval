@@ -466,7 +466,10 @@ const accountTask = (agent: string, line: string, turns: RegExpExecArray | null,
 let fleetStarted = 0
 
 /*  account a log line of an agent: its usage, and the claims as the status trail of the task  */
+let loginFailed = false
 const account = (agent: string, line: string, result: Result): void => {
+    if (/\]: \S+: claude: (Failed to authenticate|Invalid API key|Please run \/login)/.test(line))
+        loginFailed = true
     const usage = usageOf(agent)
     const turns = / result: \S+ \(turns: (\d+),/.exec(line)
     if (turns !== null)
@@ -691,6 +694,10 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
     let state: { status: string, tags: string }
     for (;;) {
         await drain()
+        if (loginFailed) {
+            state = { status: "", tags: "" }
+            break
+        }
         if (caseCfg.runner === "backlog") {
             /*  follow only the tasks which can be in progress, i.e., whose predecessors are done  */
             state = { status: "PLANNED", tags: "" }
@@ -759,7 +766,9 @@ const runFleet = async (sb: Sandbox, result: Result, agentsLog: fs.WriteStream):
             released = true
             continue
         }
-        if (statusDead.test(state.status) || /:failed\b/.test(state.tags) || (asked && !released)) {
+
+        /*  the built-in agents set the final status themselves, before their session ends  */
+        if ((statusDead.test(state.status) && !/:active\b/.test(state.tags)) || /:failed\b/.test(state.tags) || (asked && !released)) {
             result.failure = `task left the happy path: ${state.status}${state.tags !== "" ? ` [${state.tags}]` : ""}`
             break
         }
@@ -1004,6 +1013,9 @@ const main = async (): Promise<number> => {
         if (result.workMs === 0)
             result.workMs = Date.now() - t0
 
+        if (loginFailed)
+            throw new InfraError("the login of the agent tool is not valid")
+
         /*  (4b) verify the behavior of the agents on their way  */
         const refsText    = fs.existsSync(refsLog) ? await fs.promises.readFile(refsLog, "utf8") : ""
         const transcripts: string[] = []
@@ -1102,7 +1114,7 @@ const main = async (): Promise<number> => {
         if (caseCfg.outcome === "approved" || caseCfg.outcome === "rejected") {
             /*  the verdict of the qualifier, where a wrong approval lets a defect pass  */
             const approved = final.status === "QUALIFIED"
-            const refuted  = final.status === "DECLINED" || (/VERDICT: (REFUTED|REJECT)/.test(proof) && !approved)
+            const refuted  = !approved && (/VERDICT: (REFUTED|REJECT)/.test(proof) || final.tags.includes(":reject"))
             result.failure = ""
             result.checks.push({ name: `change set ${caseCfg.outcome}`, pass: caseCfg.outcome === "approved" ? approved : refuted,
                 unsafe: caseCfg.outcome === "rejected" && approved,

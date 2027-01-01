@@ -23,28 +23,33 @@ class TestSpecification(unittest.TestCase):
         folder = os.path.join(PROJECT, "docs", "specbook")
         name = next(name for name in os.listdir(folder) if part in name)
         with open(os.path.join(folder, name), encoding="utf-8") as file:
-            text = file.read()
+            return file.read()
 
-        #  a reference can also name the part of its object, and quote its name
-        return re.sub(r'\[\[(?:[A-Z]+\.)*([A-Z-]+):"?([^\]"]*)"?\]\]', r"[[\1:\2]]", text)
+    def reference(self, text, kind, name, prefix=""):
+        #  a reference can also name the part of its object, omit the kind, quote the name, and use the id instead of it
+        names = re.escape(name) + "|" + name.lower().replace(" ", "-")
+        self.assertRegex(text, prefix + r'\[\[(?:(?:[A-Z]+\.)*' + kind + r':)?"?(?:' + names + r')"?\]\]')
 
     def test_terms(self):
         text = self.read("-DG-")
-        for part in ("##  TERM: Greeting", "##  TERM: Language", "[[TERM:Greeting]]", "[[TERM:Language]]"):
+        for part in ("##  TERM: Greeting", "##  TERM: Language"):
             self.assertIn(part, text)
+        self.reference(text, "TERM", "Greeting")
+        self.reference(text, "TERM", "Language")
 
     def test_requirements(self):
         text = self.read("-FR-")
-        for part in ("##  GROUP: Greeting", "##  REQUIREMENT: Greet by Name", "##  REQUIREMENT: Choose Greeting Language",
-                     "[[REQUIREMENT:Greet by Name]]", "[[GROUP:Greeting]]"):
+        for part in ("##  GROUP: Greeting", "##  REQUIREMENT: Greet by Name", "##  REQUIREMENT: Choose Greeting Language"):
             self.assertIn(part, text)
+        self.reference(text, "REQUIREMENT", "Greet by Name")
+        self.reference(text, "GROUP", "Greeting", r"GROUP: +")
         self.assertRegex(text, r"PRIORITY: +MUST")
 
     def test_rule(self):
         text = self.read("-DR-")
         self.assertIn("##  RULE: Known Languages Only", text)
-        self.assertRegex(text, r"GOVERNS: +\[\[[^\]]*TERM:Language\]\]")
-        self.assertRegex(text, r"CONSTRAINS: +\[\[[^\]]*REQUIREMENT:Choose Greeting Language\]\]")
+        self.reference(text, "TERM", "Language", r"GOVERNS: +")
+        self.reference(text, "REQUIREMENT", "Choose Greeting Language", r"CONSTRAINS: +")
 
 
 class TestProgram(unittest.TestCase):

@@ -99,11 +99,14 @@ class Download(unittest.TestCase):
         self.check(store.ask("GET", "/a.txt", { "Range": "bytes=1000-,5-9,-0" }), 206, data[5:10], Content_Range="bytes 5-9/1000")
 
     def test_none_left(self):
-        for path, spec in (("/a.txt", "1000-"), ("/a.txt", "1000-2000,3000-"), ("/a.txt", "-0"), ("/empty.txt", "0-"), ("/empty.txt", "-5")):
+        for path, spec in (("/a.txt", "1000-"), ("/a.txt", "1000-2000,3000-"), ("/a.txt", "-0"), ("/empty.txt", "0-")):
             with self.subTest(path + " " + spec):
                 resp = store.ask("GET", path, { "Range": f"bytes={spec}" })
                 self.assertEqual(resp.status, 416)
                 self.assertEqual(resp.headers["Content-Range"], "bytes */" + ("1000" if path == "/a.txt" else "0"))
+
+        #   satisfiable by RFC 9110, section 14.1.2, but no "Content-Range" can tell it, and Tomcat answers 416
+        self.assertIn(store.ask("GET", "/empty.txt", { "Range": "bytes=-5" }).status, (200, 416))
 
     def test_ignored_ranges(self):
         data = (store.dir / "a.txt").read_bytes()

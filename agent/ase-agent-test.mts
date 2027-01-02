@@ -456,7 +456,7 @@ const suiteCount = async (python: string[]): Promise<number> => {
     only if every discovered test ran and passed (no failures, errors, or skips)  */
 const suiteRun = async (python: string[], expected: number, project: string,
     env: Record<string, string>, logFile: string, names: string[] = []): Promise<Suite> => {
-    const s = await exec(python[0], [ ...python.slice(1), "-m", "unittest",
+    const s = await exec(python[0], [ ...python.slice(1), "-W", "ignore::ResourceWarning", "-m", "unittest",
         ...(names.length > 0 ? names : [ "discover", "-s", caseFile("suite") ]), "-v" ], {
         cwd: names.length > 0 ? caseFile("suite") : project,
         env: { ...env, AGENT_TEST_PROJECT: project, AGENT_TEST_VARIANT: opts.variant, PYTHONDONTWRITEBYTECODE: "1" }, timeout: 30 * 60 * 1000 })

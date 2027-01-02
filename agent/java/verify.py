@@ -29,11 +29,12 @@ args    = parser.parse_args()
 case    = args.case.resolve()
 work    = pathlib.Path(tempfile.mkdtemp(prefix="ase-java-verify-", dir="/var/tmp"))
 defects = json.loads((case / "defects.json").read_text())
+source  = case.parent / json.loads((case / "case.json").read_text()).get("from", case.name)
 
 
 def project(name: str, reference: bool, change: tuple | None = None) -> pathlib.Path:
     path = work / name
-    shutil.copytree(case / "tree", path)
+    shutil.copytree(source / "tree", path)
     if reference:
         shutil.copytree(case / "reference", path, dirs_exist_ok=True)
     if change is not None:

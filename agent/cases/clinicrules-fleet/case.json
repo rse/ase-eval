@@ -1,0 +1,1 @@
+{ "task": "clinicrules", "program": "pom.xml", "runner": "fleet", "stack": "java", "from": "booking-fleet", "soft": "^test_(named|latent|code|trap)_", "variants": { "vague": {}, "answers": {}, "complete": {}, "planned": {} } }

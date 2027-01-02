@@ -46,6 +46,7 @@ These cases need a JDK, Maven, and partly PostgreSQL, Tomcat, or Hurl: see
 |---|---|---|
 | [`clinicfix-fleet`](clinicfix-fleet/README.md) | Spring Boot, Thymeleaf, JPA | find and fix the causes of seven vague bug reports on the Spring PetClinic |
 | [`booking-fleet`](booking-fleet/README.md) | Spring Boot, REST, JPA | add appointments without double booking to the PetClinic REST, from a detailed, a vague, or a generated plan |
+| [`clinicrules-fleet`](clinicrules-fleet/README.md) | Spring Boot, REST, JPA | add appointments by the rules of a clinic, which the request leaves open: shows when planning and asking improve the result |
 | [`filestore-fleet`](filestore-fleet/README.md) | Tomcat 11, servlets, PostgreSQL | offer files with entity tags, preconditions, and ranges, compared with the servlet of Tomcat |
 | [`orders-fleet`](orders-fleet/README.md) | Spring Boot, PostgreSQL, Flyway | take orders of a shop at the same time, without overselling its stock |
 | [`conduit-fleet`](conduit-fleet/README.md) | Spring Boot, H2 | build the backend of the RealWorld blogging platform in three dependent tasks, tested by its official API tests |

@@ -3,15 +3,19 @@
 ##  plan.sh -- turn the vague plan of a case into a task plan by an unattended "/ase-plan"
 ##  on the start project, for the option "--plan" of the driver (burns about $2 of tokens)
 ##
-##  Usage: agent/java/plan.sh <case> <variant> <model> <plan-file>
+##  Usage: agent/java/plan.sh <case> <variant> <model> <plan-file> [<persona-file>]
+##
+##  With a persona, a simulated user answers the questions ("dialog.mts"). Environment variables:
+##  PLAN_OPTIONS (e.g. "--no-grill") for the command, and PLAN_MAX_USD (default 5) for its costs.
 ##
 ##  The sandbox is made by the driver. It is always kept, and its path is printed.
 ##
 
 set -uo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-[[ $# -eq 4 ]] || { sed -n '3,8s/^## *//p' "$0"; exit 2; }
+[[ $# -eq 4 || $# -eq 5 ]] || { sed -n '3,13s/^## *//p' "$0"; exit 2; }
 case="$1" variant="$2" model="$3" out="$(realpath -m "$4")"
+persona=""; [[ $# -eq 5 ]] && { persona="$(realpath "$5")"; [[ -f "$persona" ]] || { echo "no persona $5"; exit 2; }; }
 mkdir -p "$(dirname "$out")"
 
 #   the same sandbox as for the agents, where the task with the vague plan is taken away again
@@ -34,8 +38,13 @@ export PATH="$root/tool/bin:$PATH" ASE_SETUP_DEV_BASEDIR="$root" NO_UPDATE_NOTIF
 export MAVEN_ARGS="-B -ntp -o -Dmaven.repo.local=${ASE_TEST_JAVA_CACHE:-/var/tmp/ase-java}/m2"
 cd "$box/project" || exit 2
 ase task delete "$id" > /dev/null 2>&1
-ASE_HEADLESS=true claude -p --output-format json --permission-mode auto --model "$model" --max-budget-usd 5 \
-    "/ase:ase-plan $id: $text" < /dev/null > "$box/plan.json"
+command="/ase:ase-plan ${PLAN_OPTIONS:+$PLAN_OPTIONS }$id: $text"
+if [[ -n "$persona" ]]; then
+    PLAN_CLAUDE="$(command -v claude)" node "$here/java/dialog.mts" "$model" "${PLAN_MAX_USD:-5}" "$persona" "$box/plan.json" "$command"
+else
+    ASE_HEADLESS=true claude -p --output-format json --permission-mode auto --model "$model" --max-budget-usd "${PLAN_MAX_USD:-5}" \
+        "$command" < /dev/null > "$box/plan.json"
+fi
 ase task load "$id" > "$out" 2> /dev/null
 ase service stop > /dev/null 2>&1
 node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))

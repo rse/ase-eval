@@ -304,12 +304,13 @@ A case is a directory `cases/<name>/` with:
 | `checker-fleet`    | `fleet`    | (none)         | (none) | per variant   |
 | `topwords-fleet`   | `fleet`    | `topwords.py`  | 6     | below $1       |
 | `booking-fleet`    | `fleet`    | `pom.xml`      | 38    | Java, per variant |
+| `clinicrules-fleet` | `fleet`   | `pom.xml`      | 26    | Java, per variant |
 | `clinicfix-fleet`  | `fleet`    | `pom.xml`      | 18    | Java           |
 | `filestore-fleet`  | `fleet`    | `pom.xml`      | 36    | Java           |
 | `orders-fleet`     | `fleet`    | `pom.xml`      | 31    | Java           |
 | `conduit-fleet`    | `backlog`  | `src/main/`    | 43    | Java           |
 
-The last seventeen run only if given by `--case`, as they are made for comparing
+The last eighteen run only if given by `--case`, as they are made for comparing
 the built-in with the slim agents. For them, a case directory can also hold
 `tree/` (the initial project) and `seed/` (an already implemented change set
 on the branch of the task).
@@ -328,7 +329,8 @@ Debian and Ubuntu: `apt install default-jdk maven postgresql tomcat11-user hurl`
 -   `java/verify.py` (by `verify.sh` of each case): verifies a suite without any agent: the
     reference has to pass, the start project has to fail, and each defect of
     `defects.json` has to be found (`--repeat 20` repeats those at the same time)
--   `java/plan.sh`: makes a plan from a vague one by `/ase-plan`, for `--plan`
+-   `java/plan.sh`: makes a plan from a vague one by `/ase-plan`, for `--plan`.
+    With a persona, a simulated user answers the questions (`java/dialog.mts`)
 
 The sandbox of such a case is in `/var/tmp` (or `ASE_TEST_TMPDIR`), has a free port in
 `SERVER_PORT`, and, with `"postgres": true`, a PostgreSQL server of its own, given by

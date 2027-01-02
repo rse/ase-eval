@@ -1,0 +1,62 @@
+[
+ [
+  "form-lost",
+  "src/main/java/org/springframework/samples/petclinic/owner/PetController.java",
+  "\t\tif (result.hasErrors()) {\n\t\t\treturn VIEWS_PETS_CREATE_OR_UPDATE_FORM;\n\t\t}\n\n\t\ttry {\n\t\t\towner.addPet(pet);",
+  "\t\tif (result.hasErrors()) {\n\t\t\treturn \"redirect:/owners/{ownerId}/pets/new\";\n\t\t}\n\n\t\ttry {\n\t\t\towner.addPet(pet);"
+ ],
+ [
+  "owner-page-error",
+  "src/main/java/org/springframework/samples/petclinic/owner/Pet.java",
+  "FetchType.EAGER",
+  "FetchType.LAZY"
+ ],
+ [
+  "search-lost-next",
+  "src/main/resources/templates/owners/ownersList.html",
+  "@{/owners(page=${currentPage + 1},lastName=${lastName})}",
+  "@{/owners(page=${currentPage + 1})}"
+ ],
+ [
+  "search-lost-number",
+  "src/main/resources/templates/owners/ownersList.html",
+  "@{/owners(page=${i},lastName=${lastName})}",
+  "@{/owners(page=${i})}"
+ ],
+ [
+  "search-lost-first",
+  "src/main/resources/templates/owners/ownersList.html",
+  "@{/owners(page=1,lastName=${lastName})}",
+  "@{/owners(page=1)}"
+ ],
+ [
+  "type-not-saved",
+  "src/main/java/org/springframework/samples/petclinic/owner/PetController.java",
+  "\t\t\texistingPet.setType(pet.getType());\n",
+  ""
+ ],
+ [
+  "same-name-keeps-not",
+  "src/main/java/org/springframework/samples/petclinic/owner/PetController.java",
+  "if (existingPet != null && !Objects.equals(existingPet.getId(), pet.getId())) {",
+  "if (existingPet != null) {"
+ ],
+ [
+  "raw-text",
+  "src/main/resources/templates/owners/ownerDetails.html",
+  "<td th:text=\"${visit?.description}\">",
+  "<td th:utext=\"${visit?.description}\">"
+ ],
+ [
+  "text-stripped",
+  "src/main/resources/templates/owners/ownerDetails.html",
+  "<td th:text=\"${visit?.description}\">",
+  "<td th:text=\"${visit.description.replaceAll('&lt;[^&gt;]*&gt;', '')}\">"
+ ],
+ [
+  "no-batches",
+  "src/main/resources/application.properties",
+  "default_batch_fetch_size=16",
+  "default_batch_fetch_size=1"
+ ]
+]

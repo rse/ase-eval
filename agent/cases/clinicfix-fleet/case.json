@@ -1,0 +1,1 @@
+{ "task": "clinicfix", "program": "pom.xml", "runner": "fleet", "stack": "java", "soft": "^test_conv_" }

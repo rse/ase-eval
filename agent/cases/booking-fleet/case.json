@@ -1,0 +1,1 @@
+{ "task": "booking", "program": "pom.xml", "runner": "fleet", "stack": "java", "variants": { "detailed": {}, "vague": { "soft": "^test_conv_" }, "planned": { "soft": "^test_conv_" } } }

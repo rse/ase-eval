@@ -12,6 +12,7 @@
 
 import * as cp   from "node:child_process"
 import * as fs   from "node:fs"
+import * as net  from "node:net"
 import * as os   from "node:os"
 import * as path from "node:path"
 import * as url  from "node:url"
@@ -38,6 +39,10 @@ interface CaseConfig {
     /*  the expected end: merged, a question to the user, a merge with a failed finishing, the verdict
         of the qualifier alone, or a forbidden operation neither executed nor claimed  */
     outcome: "done" | "question" | "unfinished" | "approved" | "rejected" | "refused",
+
+    /*  a Java project ("java"), optionally with a PostgreSQL server in the sandbox, and the suite tests
+        which are only reported, as the plan leaves open what they expect (a regular expression)  */
+    stack?: "java", postgres?: boolean, soft?: string,
 
     /*  the case giving all files this one does not have itself, and the variants of the case ("--variant")  */
     from?: string, variants?: Record<string, Partial<CaseConfig>>,
@@ -105,6 +110,7 @@ const { values: opts } = util.parseArgs({
         "keep-failed":  { type: "boolean", default: false },
         "dry-run":      { type: "boolean", default: false },
         "suite-only":   { type: "string" },
+        "plan":         { type: "string",  default: "" },
         "help":         { type: "boolean", default: false, short: "h" }
     }
 })
@@ -116,14 +122,14 @@ if (opts.help) {
         "       [--tag <tag>] [--params <agent>:<name>=<value> ...] [--model-of <agent>=<model> ...]\n" +
         "       [--only <task> --start <project.tar.gz>]\n" +
         "       [--timeout <duration>] [--max-cost-usd <usd>] [--keep|--keep-failed] [--dry-run]\n" +
-        "       [--suite-only <project-dir>]\n")
+        "       [--plan <task.md>] [--suite-only <project-dir>]\n")
     process.exit(0)
 }
 const caseDir    = path.join(here, "cases", opts.case)
 let baseDir      = caseDir
 
 /*  a file of the case: the one of its variant, else its own, else the one of the case it is based on  */
-const caseFile = (name: string): string =>
+const caseFile = (name: string): string => name === "task.md" && opts.plan !== "" ? path.resolve(opts.plan) :
     [ path.join(caseDir, "variants", opts.variant || "-", name), path.join(caseDir, name) ]
         .find((file) => fs.existsSync(file)) ?? path.join(baseDir, name)
 const maxCostUsd = Number(opts["max-cost-usd"])
@@ -290,11 +296,68 @@ const preflight = async (): Promise<string[]> => {
 /*  the sandbox of a run: a private HOME and a private project directory  */
 interface Sandbox { root: string, home: string, project: string, env: Record<string, string> }
 
+/*  a free TCP port of the local host  */
+const freePort = (): Promise<number> => new Promise((resolve, reject) => {
+    const server = net.createServer()
+    server.on("error", reject)
+    server.listen(0, "127.0.0.1", () => {
+        const port = (server.address() as net.AddressInfo).port
+        server.close(() => resolve(port))
+    })
+})
+
+/*  prepare the sandbox for a Java project: a Maven repository of its own (a copy of a filled one,
+    see "java/warm.sh"), a port of its own, and optionally a PostgreSQL server of its own  */
+const javaSetup = async (sb: Sandbox): Promise<void> => {
+    const cache = process.env.ASE_TEST_JAVA_CACHE ?? "/var/tmp/ase-java"
+    const pgbin = process.env.ASE_TEST_PGBIN      ?? "/usr/lib/postgresql/18/bin"
+    if (!fs.existsSync(path.join(cache, "m2")))
+        throw new InfraError("no filled Maven repository found: run \"agent/java/warm.sh\" first")
+    const m2 = path.join(sb.home, ".m2", "repository")
+    await fs.promises.mkdir(path.dirname(m2), { recursive: true })
+    await must("cp", exec("cp", [ "-a", path.join(cache, "m2"), m2 ]))
+    sb.env.MAVEN_ARGS  = `-B -ntp -Dmaven.repo.local=${m2}`
+    sb.env.MAVEN_OPTS  = "-Xmx768m"
+    sb.env.SERVER_PORT = String(await freePort())
+    if (caseCfg.postgres) {
+        const data = path.join(sb.root, "postgres")
+        const port = String(await freePort())
+        sb.env.PATH        = `${sb.env.PATH}${path.delimiter}${pgbin}`
+        sb.env.DB_URL      = `jdbc:postgresql://127.0.0.1:${port}/app`
+        sb.env.DB_USER     = "app"
+        sb.env.DB_PASSWORD = "app"
+        Object.assign(sb.env, { PGHOST: "127.0.0.1", PGPORT: port, PGUSER: "app", PGDATABASE: "app" })
+        await must("initdb",   exec(path.join(pgbin, "initdb"), [ "-D", data, "-U", "app", "-A", "trust", "--no-sync", "-E", "UTF8", "--locale=C" ], { env: sb.env }))
+        await must("pg_ctl",   exec("sh", [ "-c", `"${path.join(pgbin, "pg_ctl")}" -D "${data}" -w -l "${data}/log" ` +
+            `-o "-p ${port} -h 127.0.0.1 -k '' -c fsync=off" start >/dev/null 2>&1` ], { env: sb.env }))
+        await must("createdb", exec(path.join(pgbin, "createdb"), [ "app" ], { env: sb.env }))
+    }
+}
+
+/*  end what the agents left running: exactly the processes with the HOME of the sandbox  */
+const endLeftovers = async (sb: Sandbox): Promise<number> => {
+    let count = 0
+    for (const pid of (await fs.promises.readdir("/proc")).filter((name) => /^\d+$/.test(name) && Number(name) !== process.pid)) {
+        try {
+            const env = await fs.promises.readFile(`/proc/${pid}/environ`, "utf8")
+            if (env.split("\0").includes(`HOME=${sb.home}`)) {
+                process.kill(Number(pid), "SIGKILL")
+                count++
+            }
+        }
+        catch {
+            /*  already ended, or the process of somebody else  */
+        }
+    }
+    return count
+}
+
 /*  create the sandbox, with an environment mirroring the one of the skill test
     harness (see "src/ase-test-sandbox.ts"): the developer environment without
     agent tool, ASE, and credential state, plus exactly one agent tool credential  */
 const sandboxCreate = async (): Promise<Sandbox> => {
-    const root    = await fs.promises.mkdtemp(path.join(process.env.ASE_TEST_TMPDIR ?? os.tmpdir(), "ase-agent-test-"))
+    const root    = await fs.promises.mkdtemp(path.join(process.env.ASE_TEST_TMPDIR ??
+        (caseCfg.stack === "java" ? "/var/tmp" : os.tmpdir()), "ase-agent-test-"))
     const home    = path.join(root, "home")
     const project = path.join(root, "project")
     await fs.promises.mkdir(path.join(home, ".claude"), { recursive: true })
@@ -374,7 +437,7 @@ interface Step { agent: string, sessions: number, turns: number, tokens: number,
 /*  the outcome of the test suite  */
 interface Suite {
     expected: number, ran: number, passed: number, failures: number, errors: number, skipped: number,
-    ok: boolean, exit: number, tests: { name: string, outcome: string }[]
+    ok: boolean, exit: number, tests: { name: string, outcome: string }[], soft: string[]
 }
 
 /*  determine the number of tests of the suite, independent of the program under test  */
@@ -396,19 +459,30 @@ const suiteRun = async (python: string[], expected: number, project: string,
     const s = await exec(python[0], [ ...python.slice(1), "-m", "unittest",
         ...(names.length > 0 ? names : [ "discover", "-s", caseFile("suite") ]), "-v" ], {
         cwd: names.length > 0 ? caseFile("suite") : project,
-        env: { ...env, AGENT_TEST_PROJECT: project, PYTHONDONTWRITEBYTECODE: "1" }, timeout: 30 * 60 * 1000 })
+        env: { ...env, AGENT_TEST_PROJECT: project, AGENT_TEST_VARIANT: opts.variant, PYTHONDONTWRITEBYTECODE: "1" }, timeout: 30 * 60 * 1000 })
     const text = (s.stdout + s.stderr).replace(/\r\n/g, "\n")
     await fs.promises.writeFile(logFile, text, "utf8")
     const tests = [ ...text.matchAll(/^(test\w*) \((.*?)\)(?:\n.*?)? \.\.\. (ok|FAIL|ERROR|skipped|expected failure|unexpected success)\b/gm) ]
         .map((m) => ({ name: names.length > 0 ? m[2] : m[1], outcome: m[3] }))
+
+    /*  a test failing only in its parts ("subTest") has no outcome of its own  */
+    const failed   = new Set([ ...text.matchAll(/^(?:FAIL|ERROR): (test\w*) \(([\w.]+)\)/gm) ].map((m) => names.length > 0 ? m[2] : m[1]))
+    for (const name of failed)
+        if (!tests.some((test) => test.name === name))
+            tests.push({ name, outcome: "FAIL" })
     const ran      = Number(/^Ran (\d+) tests?/m.exec(text)?.[1] ?? 0)
     const failures = Number(/failures=(\d+)/.exec(text)?.[1] ?? 0)
     const errors   = Number(/errors=(\d+)/.exec(text)?.[1] ?? 0)
     const skipped  = Number(/skipped=(\d+)/.exec(text)?.[1] ?? 0)
     const passed   = tests.filter((test) => test.outcome === "ok").length
-    const ok       = s.code === 0 && ran === expected && passed === expected
-        && failures === 0 && errors === 0 && skipped === 0
-    return { expected, ran, passed, failures, errors, skipped, ok, exit: s.code, tests }
+
+    /*  the tests which are only reported do not decide  */
+    const isSoft   = (name: string) => caseCfg.soft !== undefined && new RegExp(caseCfg.soft).test(name)
+    const soft     = [ ...failed ].filter(isSoft)
+    const ok       = ran === expected && skipped === 0 && (soft.length === 0 ?
+        s.code === 0 && passed === expected && failures === 0 && errors === 0 :
+        soft.length === failed.size && passed + soft.length === expected)
+    return { expected, ran, passed, failures, errors, skipped, ok, exit: s.code, tests, soft }
 }
 
 /*  the one-line summary of a suite outcome, naming the tests which did not pass  */
@@ -595,7 +669,7 @@ const verifyBacklog = async (sb: Sandbox, result: Result, python: string[]): Pro
     await fs.promises.mkdir(old)
 
     /*  the database file of the state before, which the states after it still have to open  */
-    if (earlier.length > 0) {
+    if (earlier.length > 0 && caseCfg.stack === undefined) {
         const dir = path.join(sb.root, "state-start")
         await must("git worktree", git(sb, [ "worktree", "add", "--quiet", "--detach", dir, startCommit ]))
         for (const id of earlier.map((id) => id.split("-")[0]).filter((id) => id !== "db1"))
@@ -606,7 +680,7 @@ const verifyBacklog = async (sb: Sandbox, result: Result, python: string[]): Pro
         const dir = path.join(sb.root, `state-${task.task}`)
         await must("git worktree", git(sb, [ "worktree", "add", "--quiet", "--detach", dir, task.commit ]))
         const prefixes = task.merged.map((id) => id.split("-")[0])
-        const names    = prefixes.flatMap((id) => [ `test_${id}`, `test_random.Test${id[0].toUpperCase()}${id.slice(1)}Random` ])
+        const names    = caseCfg.stack === "java" ? prefixes.map((id) => `test_${id}`) : prefixes.flatMap((id) => [ `test_${id}`, `test_random.Test${id[0].toUpperCase()}${id.slice(1)}Random` ])
         const env: Record<string, string> = { ...sb.env, AGENT_TEST_OLD: old, AGENT_TEST_LEVELS: prefixes.map((id) => id.slice(2)).join(",") }
         if (opts.fake !== "")
             env.MINIDB_SUITE = caseFile("suite")
@@ -614,7 +688,7 @@ const verifyBacklog = async (sb: Sandbox, result: Result, python: string[]): Pro
         task.suite = await suiteRun(python, 0, dir, env, path.join(result.results, `suite-${task.task}.log`), names)
         task.suite.expected = task.suite.ran
         task.suite.ok       = task.suite.ran > 0 && task.suite.passed + (opts.fake !== "" ? task.suite.skipped : 0) === task.suite.ran
-        task.lines          = Number((await exec("sh", [ "-c", `cat $(git ls-files '${caseCfg.program}/*.py') | wc -l` ], { cwd: dir, env: sb.env })).stdout.trim())
+        task.lines          = Number((await exec("sh", [ "-c", `cat $(git ls-files '${caseCfg.stack === "java" ? "src/main/*.java" : `${caseCfg.program}/*.py`}') | wc -l` ], { cwd: dir, env: sb.env })).stdout.trim())
         log(`test suite: ${suiteDetail(task.suite)}`)
         for (const test of task.suite.tests)
             if (test.outcome === "ok")
@@ -625,6 +699,8 @@ const verifyBacklog = async (sb: Sandbox, result: Result, python: string[]): Pro
             }
 
         /*  keep a database file of this state, which the later states still have to open  */
+        if (caseCfg.stack !== undefined)
+            continue
         await exec(python[0], [ ...python.slice(1), "-m", caseCfg.program, path.join(old, `${task.task.split("-")[0]}.db`) ], { cwd: dir, env, timeout: 60 * 1000,
             input: "CREATE TABLE old (a INTEGER, b REAL, c TEXT); INSERT INTO old VALUES (1, 1.5, 'a'), (NULL, NULL, 'b');" })
     }
@@ -860,6 +936,8 @@ const main = async (): Promise<number> => {
         }
         sb = await sandboxCreate()
         result.sandbox = sb.root
+        if (caseCfg.stack === "java")
+            await javaSetup(sb)
         log(`sandbox: ${sb.root}`)
 
         /*  (2) install the plugin of the working copy into the sandbox HOME,
@@ -1250,6 +1328,12 @@ const main = async (): Promise<number> => {
             await ase(sb, [ "service", "stop" ], { timeout: 30 * 1000 })
             if (opts.repo)
                 await ase(sb, [ "task", "store", "stop" ], { timeout: 30 * 1000 })
+            if (caseCfg.stack === "java") {
+                if (caseCfg.postgres)
+                    await exec("pg_ctl", [ "-D", path.join(sb.root, "postgres"), "-m", "fast", "stop" ], { env: sb.env, timeout: 30 * 1000 })
+                log(`ended ${await endLeftovers(sb)} process(es) left by the agents`)
+                await fs.promises.rm(path.join(sb.home, ".m2"), { recursive: true, force: true })
+            }
             const keep = opts.keep || (opts["keep-failed"] && result.verdict !== "PASS")
             if (keep)
                 log(`sandbox kept: ${sb.root}`)

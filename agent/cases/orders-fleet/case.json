@@ -1,0 +1,1 @@
+{ "task": "orders", "program": "pom.xml", "runner": "fleet", "stack": "java", "postgres": true }

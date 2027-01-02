@@ -1,0 +1,140 @@
+[
+ [
+  "race-oversell",
+  "src/main/java/shop/OrderService.java",
+  "WHERE sku IN (:skus) ORDER BY id FOR UPDATE",
+  "WHERE sku IN (:skus) ORDER BY id"
+ ],
+ [
+  "race-key-not-locked",
+  "src/main/java/shop/OrderService.java",
+  "\"SELECT pg_advisory_xact_lock(hashtextextended(?, 0))::text\"",
+  "\"SELECT ?::text\""
+ ],
+ [
+  "race-deadlock",
+  "src/main/java/shop/OrderService.java",
+  "WHERE sku IN (:skus) ORDER BY id FOR UPDATE",
+  "WHERE sku IN (:skus) ORDER BY random() FOR UPDATE"
+ ],
+ [
+  "race-change-not-locked",
+  "src/main/java/shop/OrderService.java",
+  "\"SELECT id FROM orders WHERE id = ? FOR UPDATE\"",
+  "\"SELECT id FROM orders WHERE id = ?\""
+ ],
+ [
+  "race-adjust-not-locked",
+  "src/main/java/shop/ProductService.java",
+  "WHERE sku = ? FOR UPDATE",
+  "WHERE sku = ?"
+ ],
+ [
+  "race-expiry-twice",
+  "src/main/java/shop/OrderService.java",
+  "LIMIT 1 FOR UPDATE SKIP LOCKED",
+  "LIMIT 1"
+ ],
+ [
+  "current-order-returned",
+  "src/main/java/shop/OrderService.java",
+  "return new Placed(known.id(), known.response());",
+  "return new Placed(known.id(), json.writeValueAsString(get(known.id())));"
+ ],
+ [
+  "content-not-compared",
+  "src/main/java/shop/OrderService.java",
+  "!known.request().equals(content)",
+  "false"
+ ],
+ [
+  "customer-not-compared",
+  "src/main/java/shop/OrderService.java",
+  "List.of(request.customer(), quantities)",
+  "List.of(quantities)"
+ ],
+ [
+  "only-first-missing",
+  "src/main/java/shop/OrderService.java",
+  "stock() < quantities.get(sku)).toList()",
+  "stock() < quantities.get(sku)).limit(1).toList()"
+ ],
+ [
+  "total-as-int",
+  "src/main/java/shop/OrderService.java",
+  "mapToLong((item) -> item.quantity() * item.priceCents()).sum()",
+  "mapToLong((item) -> (int) (item.quantity() * item.priceCents())).sum()"
+ ],
+ [
+  "late-payment",
+  "src/main/java/shop/OrderService.java",
+  " && Instant.now().isBefore(order.expiresAt())",
+  ""
+ ],
+ [
+  "paid-not-cancelled",
+  "src/main/java/shop/OrderService.java",
+  "order.status() == Order.Status.PLACED || order.status() == Order.Status.PAID",
+  "order.status() == Order.Status.PLACED"
+ ],
+ [
+  "cancel-keeps-stock",
+  "src/main/java/shop/OrderService.java",
+  "            giveBack(id, \"cancel\");",
+  "            get(id);"
+ ],
+ [
+  "no-scheduler",
+  "src/main/java/shop/OrderService.java",
+  "    @Scheduled(fixedDelay = 1000)\n",
+  ""
+ ],
+ [
+  "next-always",
+  "src/main/java/shop/OrderService.java",
+  "more ? orders.get(limit - 1).id() : null",
+  "orders.isEmpty() ? null : orders.get(orders.size() - 1).id()"
+ ],
+ [
+  "oldest-first",
+  "src/main/java/shop/OrderService.java",
+  "ORDER BY id DESC LIMIT",
+  "ORDER BY id LIMIT"
+ ],
+ [
+  "key-not-checked",
+  "src/main/java/shop/OrderController.java",
+  "key.isBlank() || key.length() > 100",
+  "false"
+ ],
+ [
+  "limit-not-checked",
+  "src/main/java/shop/OrderController.java",
+  "limit < 1 || limit > 100",
+  "limit < 1"
+ ],
+ [
+  "twice-accepted",
+  "src/main/java/shop/OrderController.java",
+  ".distinct().count()",
+  ".count()"
+ ],
+ [
+  "no-initial-movements",
+  "src/main/resources/db/migration/V2__orders.sql",
+  "INSERT INTO stock_movements (product_id, delta, reason, created_at) SELECT id, stock, 'initial', now() FROM products ORDER BY id;",
+  ""
+ ],
+ [
+  "no-guard",
+  "src/main/resources/db/migration/V2__orders.sql",
+  "ALTER TABLE products ADD CONSTRAINT products_stock CHECK (stock >= 0);",
+  ""
+ ],
+ [
+  "snapshot-by-join",
+  "src/main/java/shop/OrderService.java",
+  "SELECT order_id, sku, name, quantity, price_cents FROM order_items WHERE",
+  "SELECT i.order_id, i.sku, p.name, i.quantity, p.price_cents FROM order_items i JOIN products p USING (sku) WHERE"
+ ]
+]

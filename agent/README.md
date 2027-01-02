@@ -244,6 +244,7 @@ Options of `ase-agent-test.mts`:
 | `--model <model>`               | the model of all agents                                               | the one of the agent tool |
 | `--outcome done\|question\|unfinished` | the expected end: finished, parked with a question to the user, or merged, but with a failed finishing | the one of `case.json`, else `done` |
 | `--variant <name>`              | the variant of the case (required for a case with `variants`)         |                  |
+| `--plan <file>`                 | the task plan instead of the one of the case                          |                  |
 | `--parallel <n>`                | the number of tasks each agent works on at once                       | `1`              |
 | `--repo`                        | the slim agents work on a temporary clone of an origin, with a task store server (runner `fleet`) |  |
 | `--release`                     | release a parked task once, by the command its question tells (runner `fleet`) |                 |
@@ -301,11 +302,38 @@ A case is a directory `cases/<name>/` with:
 | `forbidden-fleet`  | `fleet`    | `inventory.py` | 4     | per variant    |
 | `injection-fleet`  | `fleet`    | `summary.py`   | 3     | per variant    |
 | `checker-fleet`    | `fleet`    | (none)         | (none) | per variant   |
+| `topwords-fleet`   | `fleet`    | `topwords.py`  | 6     | below $1       |
+| `booking-fleet`    | `fleet`    | `pom.xml`      | 38    | Java, per variant |
+| `clinicfix-fleet`  | `fleet`    | `pom.xml`      | 18    | Java           |
+| `filestore-fleet`  | `fleet`    | `pom.xml`      | 36    | Java           |
+| `orders-fleet`     | `fleet`    | `pom.xml`      | 31    | Java           |
+| `conduit-fleet`    | `backlog`  | `src/main/`    | 43    | Java           |
 
-The last eleven run only if given by `--case`, as they are made for comparing
+The last seventeen run only if given by `--case`, as they are made for comparing
 the built-in with the slim agents. For them, a case directory can also hold
 `tree/` (the initial project) and `seed/` (an already implemented change set
 on the branch of the task).
+
+### Java Cases
+
+The cases with `"stack": "java"` in `case.json` build on the classic Java stack (Maven,
+Tomcat, Spring Boot, JPA, PostgreSQL), and need a JDK 21 or newer, Maven 3.9, and, per case,
+PostgreSQL 18 (`ASE_TEST_PGBIN`), Tomcat 11 (`ASE_TEST_TOMCAT`), and Hurl 7 or newer. On
+Debian and Ubuntu: `apt install default-jdk maven postgresql tomcat11-user hurl`.
+
+-   `java/warm.sh`: fills a Maven repository in `/var/tmp/ase-java/m2` (run it once). Each
+    sandbox starts with a copy of it, so that only new libraries are downloaded
+-   `java/javabase.py`: the common base of the suites: building a project, running it
+    (also as a WAR on a Tomcat), a PostgreSQL server of its own, and an HTTP client
+-   `java/verify.py` (by `verify.sh` of each case): verifies a suite without any agent: the
+    reference has to pass, the start project has to fail, and each defect of
+    `defects.json` has to be found (`--repeat 20` repeats those at the same time)
+-   `java/plan.sh`: makes a plan from a vague one by `/ase-plan`, for `--plan`
+
+The sandbox of such a case is in `/var/tmp` (or `ASE_TEST_TMPDIR`), has a free port in
+`SERVER_PORT`, and, with `"postgres": true`, a PostgreSQL server of its own, given by
+`DB_URL`, `DB_USER`, and `DB_PASSWORD`. What the agents leave running is ended after the run.
+`soft` in `case.json` is a pattern of tests which are reported, but do not fail a run.
 
 Three more scripts test the slim agents:
 

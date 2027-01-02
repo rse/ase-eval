@@ -1,0 +1,194 @@
+[
+ [
+  "race-no-lock-for-upload",
+  "src/main/java/filestore/FileServlet.java",
+  "            synchronized (lock(path)) {\n                boolean exists",
+  "            synchronized (new Object()) {\n                boolean exists"
+ ],
+ [
+  "no-tag-recheck",
+  "src/main/java/filestore/FileServlet.java",
+  "if (before.equals(state(path))) {",
+  "if (true) {"
+ ],
+ [
+  "tag-kept-by-size-only",
+  "src/main/java/filestore/FileServlet.java",
+  "entry.state().equals(before) ?",
+  "entry.state().size() == before.size() ?"
+ ],
+ [
+  "tag-kept-without-file-key",
+  "src/main/java/filestore/FileServlet.java",
+  "return attributes.isRegularFile() ? new State(attributes.size(), attributes.lastModifiedTime(), attributes.fileKey())",
+  "return attributes.isRegularFile() ? new State(attributes.size(), attributes.lastModifiedTime(), \"\")"
+ ],
+ [
+  "upload-not-atomic",
+  "src/main/java/filestore/FileServlet.java",
+  "Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);",
+  "try (OutputStream out = Files.newOutputStream(path)) { Files.copy(temp, out); }"
+ ],
+ [
+  "links-lead-out",
+  "src/main/java/filestore/FileServlet.java",
+  "return real.startsWith(root) ? real : null;",
+  "return path;"
+ ],
+ [
+  "upload-through-link",
+  "src/main/java/filestore/FileServlet.java",
+  "if (Files.isSymbolicLink(path) || Files.exists(parent) && !parent.toRealPath().startsWith(root))",
+  "if (false)"
+ ],
+ [
+  "hidden-files",
+  "src/main/java/filestore/FileServlet.java",
+  "segment.isEmpty() || segment.startsWith(\".\")",
+  "segment.isEmpty()"
+ ],
+ [
+  "head-with-range",
+  "src/main/java/filestore/FileServlet.java",
+  "if (body && Preconditions.ifRange",
+  "if (Preconditions.ifRange"
+ ],
+ [
+  "no-tag-at-304",
+  "src/main/java/filestore/FileServlet.java",
+  "            response.setHeader(\"ETag\", file.etag());\n            response.setHeader(\"Last-Modified\", Preconditions.format(file.modified()));\n            if (failed == 304) {\n                response.setStatus(304);\n                return;\n            }\n",
+  "            if (failed == 304) {\n                response.setStatus(304);\n                return;\n            }\n            response.setHeader(\"ETag\", file.etag());\n            response.setHeader(\"Last-Modified\", Preconditions.format(file.modified()));\n"
+ ],
+ [
+  "file-in-memory",
+  "src/main/java/filestore/FileServlet.java",
+  "                    copy(file, new Ranges.Range(0, file.size() - 1), response.getOutputStream());",
+  "                    response.getOutputStream().write(Files.readAllBytes(path));"
+ ],
+ [
+  "partial-upload-accepted",
+  "src/main/java/filestore/FileServlet.java",
+  "request.getHeader(\"Content-Range\") != null",
+  "false"
+ ],
+ [
+  "first-header-line-only",
+  "src/main/java/filestore/FileServlet.java",
+  "String.join(\", \", lines)",
+  "lines.get(0)"
+ ],
+ [
+  "suffix-wrong",
+  "src/main/java/filestore/Ranges.java",
+  "size - suffix), size - 1)",
+  "size - suffix - 1), size - 1)"
+ ],
+ [
+  "overlap-accepted",
+  "src/main/java/filestore/Ranges.java",
+  "ranges.get(i).first() <= ranges.get(j).last() && ranges.get(j).first() <= ranges.get(i).last()",
+  "false"
+ ],
+ [
+  "too-many-ranges",
+  "src/main/java/filestore/Ranges.java",
+  "MAXIMUM = 10",
+  "MAXIMUM = 1000"
+ ],
+ [
+  "range-end-not-limited",
+  "src/main/java/filestore/Ranges.java",
+  "Math.min(last, size - 1)",
+  "last"
+ ],
+ [
+  "weak-if-match",
+  "src/main/java/filestore/Preconditions.java",
+  "matches(match, etag, true)",
+  "matches(match, etag, false)"
+ ],
+ [
+  "strong-if-none-match",
+  "src/main/java/filestore/Preconditions.java",
+  "matches(noneMatch, etag, false)",
+  "matches(noneMatch, etag, true)"
+ ],
+ [
+  "both-evaluated",
+  "src/main/java/filestore/Preconditions.java",
+  "        else if (read && since",
+  "        if (read && since"
+ ],
+ [
+  "unmodified-not-evaluated",
+  "src/main/java/filestore/Preconditions.java",
+  "second.isAfter(since))\n            return 412",
+  "false)\n            return 412"
+ ],
+ [
+  "weak-if-range",
+  "src/main/java/filestore/Preconditions.java",
+  "header.strip().equals(etag)",
+  "header.strip().replace(\"W/\", \"\").equals(etag)"
+ ],
+ [
+  "if-range-later-date",
+  "src/main/java/filestore/Preconditions.java",
+  "date.getEpochSecond() == modified",
+  "date.getEpochSecond() >= modified"
+ ],
+ [
+  "log-lost-on-abort",
+  "src/main/java/filestore/AccessFilter.java",
+  "            if (files) {",
+  "            if (files && !failed) {"
+ ],
+ [
+  "log-not-of-refused",
+  "src/main/java/filestore/AccessFilter.java",
+  "            if (files) {",
+  "            if (files && client != null) {"
+ ],
+ [
+  "bytes-by-length",
+  "src/main/java/filestore/AccessFilter.java",
+  "bytes += length;",
+  "bytes = length;"
+ ],
+ [
+  "writers-not-checked",
+  "src/main/java/filestore/AccessFilter.java",
+  "files && write && !client.canWrite()",
+  "false"
+ ],
+ [
+  "database-error-500",
+  "src/main/java/filestore/AccessFilter.java",
+  "response.sendError(503)",
+  "response.sendError(500)"
+ ],
+ [
+  "name-not-escaped",
+  "src/main/java/filestore/UsageServlet.java",
+  "if (c == '\"' || c == '\\\\')",
+  "if (c == '\"')"
+ ],
+ [
+  "json-not-utf8",
+  "src/main/java/filestore/UsageServlet.java",
+  "setCharacterEncoding(\"UTF-8\")",
+  "setCharacterEncoding(\"ISO-8859-1\")"
+ ],
+ [
+  "temp-file-left",
+  "src/main/java/filestore/FileServlet.java",
+  "            Files.deleteIfExists(temp);",
+  "            log(\"done\");"
+ ],
+ [
+  "connection-lost",
+  "src/main/java/filestore/Database.java",
+  "            try (ResultSet result = query.executeQuery()) {\n                return result.next() ? new Client",
+  "            connect();\n            try (ResultSet result = query.executeQuery()) {\n                return result.next() ? new Client"
+ ]
+]

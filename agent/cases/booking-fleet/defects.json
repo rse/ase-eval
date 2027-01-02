@@ -1,0 +1,92 @@
+[
+ [
+  "race-no-lock",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentService.java",
+  "\" WHERE id = :id FOR UPDATE\"",
+  "\" WHERE id = :id\""
+ ],
+ [
+  "race-lock-vet-only",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentService.java",
+  "        lock(\"pets\", fields.petId());\n",
+  "        if (em.createNativeQuery(\"SELECT id FROM pets WHERE id = :id\").setParameter(\"id\", fields.petId()).getResultList().isEmpty())\n            throw new UnknownException();\n"
+ ],
+ [
+  "pet-may-overlap",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentService.java",
+  "(a.vetId = :vet OR a.petId = :pet) ",
+  "a.vetId = :vet AND :pet = :pet "
+ ],
+ [
+  "adjacent-refused",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentService.java",
+  "a.start < :end AND a.end > :start",
+  "a.start <= :end AND a.end >= :start"
+ ],
+ [
+  "contained-missed",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentService.java",
+  "a.start < :end AND a.end > :start",
+  "((a.start >= :start AND a.start < :end) OR (a.end > :start AND a.end <= :end))"
+ ],
+ [
+  "own-time-conflicts",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentService.java",
+  "\"id\", id == null ? -1 : id)",
+  "\"id\", -1)"
+ ],
+ [
+  "change-unchecked",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentService.java",
+  "if (conflicts > 0)",
+  "if (conflicts > 0 && id == null)"
+ ],
+ [
+  "vet-not-changed",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentService.java",
+  "        appointment.vetId  = fields.vetId();",
+  "        appointment.vetId  = appointment.vetId != null ? appointment.vetId : fields.vetId();"
+ ],
+ [
+  "filter-ignored",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentController.java",
+  "service.list(vetId)",
+  "service.list(null)"
+ ],
+ [
+  "no-time-order",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentController.java",
+  "end.isAfter(start)",
+  "true"
+ ],
+ [
+  "zero-duration",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentController.java",
+  "end.isAfter(start)",
+  "!end.isBefore(start)"
+ ],
+ [
+  "no-cascade-pet",
+  "src/main/resources/db/h2/schema.sql",
+  "FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE,\n  FOREIGN KEY (vet_id)",
+  "FOREIGN KEY (pet_id) REFERENCES pets(id),\n  FOREIGN KEY (vet_id)"
+ ],
+ [
+  "no-cascade-vet",
+  "src/main/resources/db/h2/schema.sql",
+  "FOREIGN KEY (vet_id) REFERENCES vets(id) ON DELETE CASCADE\n);",
+  "FOREIGN KEY (vet_id) REFERENCES vets(id)\n);"
+ ],
+ [
+  "conflict-as-400",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentController.java",
+  "HttpStatus.CONFLICT",
+  "HttpStatus.BAD_REQUEST"
+ ],
+ [
+  "no-security",
+  "src/main/java/org/springframework/samples/petclinic/appointment/AppointmentController.java",
+  "@PreAuthorize(\"hasRole(@roles.OWNER_ADMIN)\")\n",
+  ""
+ ]
+]

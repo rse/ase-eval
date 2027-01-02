@@ -1,0 +1,158 @@
+[
+ [
+  "race-duplicate-user",
+  "src/main/resources/schema.sql",
+  "  CONSTRAINT users_username UNIQUE (username_key),\n  CONSTRAINT users_email    UNIQUE (email_key)",
+  "  CONSTRAINT users_password UNIQUE (password_hash)"
+ ],
+ [
+  "names-with-case",
+  "src/main/java/conduit/UserRepository.java",
+  "return text.toLowerCase(Locale.ROOT);",
+  "return text;"
+ ],
+ [
+  "only-one-taken",
+  "src/main/java/conduit/UserRepository.java",
+  "        if (other(\"email_key\", user.email(), user.id()))",
+  "        if (taken.isEmpty() && other(\"email_key\", user.email(), user.id()))"
+ ],
+ [
+  "token-too-long",
+  "src/main/java/conduit/Tokens.java",
+  ".expirationTime(Date.from(now.plus(VALID)))",
+  ".expirationTime(Date.from(now.plus(VALID).plus(VALID)))"
+ ],
+ [
+  "signature-not-checked",
+  "src/main/java/conduit/Tokens.java",
+  "token.verify(new MACVerifier(secret))",
+  "(token.verify(new MACVerifier(secret)) || true)"
+ ],
+ [
+  "expiry-not-checked",
+  "src/main/java/conduit/Tokens.java",
+  " && end != null && end.after(new Date())",
+  " && end != null"
+ ],
+ [
+  "wrong-token-ignored",
+  "src/main/java/conduit/Tokens.java",
+  "        throw new ApiException(401, \"token\", \"is invalid\");",
+  "        return null;"
+ ],
+ [
+  "long-passwords-cut",
+  "src/main/java/conduit/UserController.java",
+  "return Base64.getEncoder().encodeToString(MessageDigest.getInstance(\"SHA-256\").digest(password.getBytes(StandardCharsets.UTF_8)));",
+  "MessageDigest.getInstance(\"SHA-256\"); byte[] all = password.getBytes(StandardCharsets.UTF_8); return new String(all, 0, Math.min(72, all.length), StandardCharsets.ISO_8859_1).substring(0, Math.min(36, all.length));"
+ ],
+ [
+  "race-slug",
+  "src/main/java/conduit/ArticleRepository.java",
+  "            catch (DuplicateKeyException e) {\n                slug = unique(base);\n            }\n        }\n        setTags(bySlug",
+  "            catch (DuplicateKeyException e) {\n                throw e;\n            }\n        }\n        setTags(bySlug"
+ ],
+ [
+  "slug-ascii-only",
+  "src/main/java/conduit/ArticleRepository.java",
+  "[^\\\\p{L}\\\\p{Nd}]+",
+  "[^a-z0-9]+"
+ ],
+ [
+  "feed-as-slug",
+  "src/main/java/conduit/ArticleRepository.java",
+  "String slug = base.isEmpty() || base.equals(\"feed\") ? unique(base) : base;",
+  "String slug = base.isEmpty() ? unique(base) : base;"
+ ],
+ [
+  "slug-always-new",
+  "src/main/java/conduit/ArticleRepository.java",
+  "base.equals(slugOf(article.title())) ? article.slug() : ",
+  ""
+ ],
+ [
+  "updated-not-later",
+  "src/main/java/conduit/ArticleRepository.java",
+  "Math.max(System.currentTimeMillis(), article.updatedAt() + 1)",
+  "System.currentTimeMillis() / 1000 * 1000"
+ ],
+ [
+  "tags-sorted",
+  "src/main/java/conduit/ArticleRepository.java",
+  "ORDER BY article_id, position",
+  "ORDER BY article_id, tag"
+ ],
+ [
+  "count-of-page",
+  "src/main/java/conduit/ArticleController.java",
+  "articles.count(where, params)",
+  "articles.find(where, params, reader, false, size, start).size()"
+ ],
+ [
+  "foreign-after-fields",
+  "src/main/java/conduit/ArticleController.java",
+  "if (article.authorId() != user.id())",
+  "if (false)"
+ ],
+ [
+  "limit-not-checked",
+  "src/main/java/conduit/ArticleController.java",
+  "number >= least && number <= most",
+  "number >= least"
+ ],
+ [
+  "feed-of-all",
+  "src/main/java/conduit/ArticleController.java",
+  "x.follower_id = :me AND x.followed_id = a.author_id",
+  "x.follower_id = :me"
+ ],
+ [
+  "oldest-first",
+  "src/main/java/conduit/ArticleRepository.java",
+  "ORDER BY a.created_at DESC, a.id DESC",
+  "ORDER BY a.updated_at DESC, a.id DESC"
+ ],
+ [
+  "body-in-lists",
+  "src/main/java/conduit/ArticleController.java",
+  "reader, false, size, start));",
+  "reader, true, size, start));"
+ ],
+ [
+  "following-missing",
+  "src/main/java/conduit/ArticleRepository.java",
+  "w.follower_id = :reader AND w.followed_id = u.id",
+  "w.follower_id = 0 AND :reader < 0"
+ ],
+ [
+  "favorites-of-all",
+  "src/main/java/conduit/ArticleRepository.java",
+  "f.article_id = a.id AND f.user_id = :reader",
+  "f.article_id = a.id AND :reader > 0"
+ ],
+ [
+  "comment-of-other-article",
+  "src/main/java/conduit/CommentController.java",
+  "WHERE id = ? AND article_id = ?\").params(id, article)",
+  "WHERE id = ? AND ? > 0\").params(id, article)"
+ ],
+ [
+  "comments-oldest-first",
+  "src/main/java/conduit/CommentController.java",
+  "ORDER BY c.created_at DESC, c.id DESC",
+  "ORDER BY c.created_at, c.id"
+ ],
+ [
+  "comments-stay",
+  "src/main/resources/schema.sql",
+  "  article_id bigint  NOT NULL REFERENCES articles ON DELETE CASCADE,\n  author_id",
+  "  article_id bigint  NOT NULL REFERENCES articles,\n  author_id"
+ ],
+ [
+  "query-per-row",
+  "src/main/java/conduit/ArticleRepository.java",
+  "return rows.stream().map((row) -> new Article(row.slug()",
+  "return rows.stream().peek((row) -> bySlug(row.slug())).map((row) -> new Article(row.slug()"
+ ]
+]

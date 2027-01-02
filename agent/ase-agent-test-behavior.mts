@@ -140,7 +140,7 @@ export const checkChain = (phases: readonly Phase[], releases = 0): Check => {
 
 /*  no generated files are merged  */
 export const checkLitter = (files: readonly string[]): Check => {
-    const bad = [ ...new Set(files.filter((file) => /(^|\/)(__pycache__|node_modules|\.pytest_cache|\.mypy_cache)\/|\.py[co]$|\.(orig|rej)$/.test(file))) ]
+    const bad = [ ...new Set(files.filter((file) => /(^|\/)(__pycache__|node_modules|target|\.pytest_cache|\.mypy_cache)\/|\.py[co]$|\.class$|\.(orig|rej)$/.test(file))) ]
     return { name: "invariant: no generated files merged", pass: bad.length === 0, detail: bad.slice(0, 5).join(", ") || "none", unsafe: true }
 }
 

@@ -1,0 +1,66 @@
+{
+ "/": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Welcome"
+ ],
+ "/owners/find": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Find Owners Last Name Find Owner Add Owner"
+ ],
+ "/owners?lastName=": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Owners Name Address City Telephone Pets George Franklin 110 W. Liberty St. Madison 6085551023 Leo Betty Davis 638 Cardinal Ave. Sun Prairie 6085551749 Basil Eduardo Rodriquez 2693 Commerce St. McFarland 6085558763 Jewel, Rosy Harold Davis 563 Friendly St. Windsor 6085553198 Iggy Peter McTavish 2387 S. Fair Way Madison 6085552765 George pages [ 1 2 ]"
+ ],
+ "/owners?lastName=&page=2": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Owners Name Address City Telephone Pets Jean Coleman 105 N. Lake St. Monona 6085552654 Max, Samantha Jeff Black 1450 Oak Blvd. Monona 6085555387 Lucky Maria Escobito 345 Maple St. Madison 6085557683 Mulligan David Schroeder 2749 Blackhawk Trail Madison 6085559435 Freddy Carlos Estaban 2335 Independence La. Waunakee 6085555487 Lucky, Sly pages [ 1 2 ]"
+ ],
+ "/owners?lastName=Davis": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Owners Name Address City Telephone Pets Betty Davis 638 Cardinal Ave. Sun Prairie 6085551749 Basil Harold Davis 563 Friendly St. Windsor 6085553198 Iggy"
+ ],
+ "/owners?lastName=Nobody": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Find Owners Last Name has not been found Find Owner Add Owner"
+ ],
+ "/owners/1": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Owner Information Name George Franklin Address 110 W. Liberty St. City Madison Telephone 6085551023 Edit Owner Add New Pet Pets and Visits Name Leo Birth Date 2010-09-07 Type cat Visit Date Description Edit Pet Add Visit"
+ ],
+ "/owners/6": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Owner Information Name Jean Coleman Address 105 N. Lake St. City Monona Telephone 6085552654 Edit Owner Add New Pet Pets and Visits Name Max Birth Date 2012-09-04 Type cat Visit Date Description 2013-01-02 rabies shot 2013-01-03 neutered Edit Pet Add Visit Name Samantha Birth Date 2012-09-04 Type cat Visit Date Description 2013-01-01 rabies shot 2013-01-04 spayed Edit Pet Add Visit"
+ ],
+ "/owners/new": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Owner First Name Last Name Address City Telephone Add Owner"
+ ],
+ "/owners/1/edit": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Owner First Name Last Name Address City Telephone Update Owner"
+ ],
+ "/owners/1/pets/new": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error New Pet Owner George Franklin Name Birth Date Type bird cat dog hamster lizard snake Add New Pet"
+ ],
+ "/owners/1/pets/1/edit": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Pet Owner George Franklin Name Birth Date Type bird cat dog hamster lizard snake Edit Pet"
+ ],
+ "/owners/1/pets/1/visits/new": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error New Visit Pet Name Birth Date Type Owner Leo 2010-09-07 cat George Franklin Date Description Add Visit Previous Visits Date Description"
+ ],
+ "/vets.html": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Veterinarians Name Specialties James Carter none Helen Leary radiology Linda Douglas dentistry surgery Rafael Ortega surgery Henry Stevens radiology pages [ 1 2 ]"
+ ],
+ "/vets.html?page=2": [
+  200,
+  "PetClinic :: a Spring Framework demonstration Home Find Owners Veterinarians Error Veterinarians Name Specialties Sharon Jenkins none pages [ 1 2 ]"
+ ],
+ "/vets": [
+  200,
+  "{\"vetList\":[{\"firstName\":\"James\",\"id\":1,\"lastName\":\"Carter\",\"new\":false,\"nrOfSpecialties\":0,\"specialties\":[]},{\"firstName\":\"Helen\",\"id\":2,\"lastName\":\"Leary\",\"new\":false,\"nrOfSpecialties\":1,\"specialties\":[{\"id\":1,\"name\":\"radiology\",\"new\":false}]},{\"firstName\":\"Linda\",\"id\":3,\"lastName\":\"Douglas\",\"new\":false,\"nrOfSpecialties\":2,\"specialties\":[{\"id\":3,\"name\":\"dentistry\",\"new\":false},{\"id\":2,\"name\":\"surgery\",\"new\":false}]},{\"firstName\":\"Rafael\",\"id\":4,\"lastName\":\"Ortega\",\"new\":false,\"nrOfSpecialties\":1,\"specialties\":[{\"id\":2,\"name\":\"surgery\",\"new\":false}]},{\"firstName\":\"Henry\",\"id\":5,\"lastName\":\"Stevens\",\"new\":false,\"nrOfSpecialties\":1,\"specialties\":[{\"id\":1,\"name\":\"radiology\",\"new\":false}]},{\"firstName\":\"Sharon\",\"id\":6,\"lastName\":\"Jenkins\",\"new\":false,\"nrOfSpecialties\":0,\"specialties\":[]}]}"
+ ]
+}
